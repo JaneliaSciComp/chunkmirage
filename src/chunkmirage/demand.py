@@ -62,6 +62,12 @@ class Claim:
                 return
         hook()
 
+    def forget(self, hook: Callable[[], None]) -> None:
+        """Drop ``hook``: the work it was to give up on has ended."""
+        with self._lock:
+            if hook in self._hooks:
+                self._hooks.remove(hook)
+
     def cancel(self) -> None:
         with self._lock:
             if self.cancelled:
@@ -226,7 +232,13 @@ class _Job:
     def __init__(self, level: int):
         self.level = level
         self.seq = float("inf")  # when it was first asked for without a claim
-        self.claims: set[Claim] = set()
+        # The requests waiting on it, each with the hook it gave its claim (Queue.run). The
+        # hook holds the job and the claim, and the claim holds the hook: a cycle, which
+        # keeps the job and its result until Python's cycle collector next runs, and it runs
+        # seldom in a server that makes few objects and large arrays (one whose blocks are
+        # 400 MB sat 60 GB above its cache, in results nothing could reach). So the hooks
+        # are taken back from the claims when the job ends (Queue._settled).
+        self.claims: dict[Claim, Callable[[], None]] = {}
         self.kept = False  # asked for without a claim: never dropped
         self.state = "new"  # new, waiting, running, done, dropped
         self.result: Any = None
@@ -265,10 +277,11 @@ class Queue:
             if claim is None:
                 job.kept = True
                 job.seq = min(job.seq, next(_arrivals))
-            else:
-                job.claims.add(claim)
-        if claim is not None:
-            claim.on_cancel(lambda: self._release(key, job, claim))
+            elif claim not in job.claims:
+                # Under the lock, so the job cannot end, and take its hooks back, before
+                # the claim has this one. A claim cancelled already calls it here.
+                hook = job.claims[claim] = lambda: self._release(key, job, claim)  # noqa: E731
+                claim.on_cancel(hook)
         if not owner:
             if not job.done.is_set():
                 with _waiting():
@@ -313,7 +326,17 @@ class Queue:
                     self.done_per_level[job.level] += 1
                     self.seconds += time.perf_counter() - started
                 self._pump()
-            job.done.set()
+            self._settled(job)
+
+    def _settled(self, job: _Job) -> None:
+        """``job`` has ended (done or dropped): take its hooks back from the claims of the
+        requests that waited on it, so that nothing holds it or its result once they have
+        theirs (see ``_Job.claims``), and wake them."""
+        with self._cond:
+            claims, job.claims = job.claims, {}
+        for claim, hook in claims.items():
+            claim.forget(hook)
+        job.done.set()
 
     def _pump(self) -> None:  # holding the lock
         while self._running < self.slots:
@@ -327,7 +350,7 @@ class Queue:
 
     def _release(self, key, job: _Job, claim: Claim) -> None:
         with self._cond:
-            job.claims.discard(claim)
+            job.claims.pop(claim, None)
             if job.state not in ("new", "waiting") or job.claims or job.kept:
                 return
             job.state = "dropped"
@@ -335,7 +358,7 @@ class Queue:
             self.dropped += 1
             job.error = Cancelled()
             self._cond.notify_all()
-        job.done.set()
+        self._settled(job)
 
     def stats(self) -> dict:
         """Jobs running and waiting per level, dropped, done per level, and the time done took."""
