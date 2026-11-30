@@ -150,6 +150,28 @@ def test_a_cancelled_claim_stops_work_before_it_starts():
         demand.claimed(claim, lambda: None)
 
 
+def test_a_finished_job_and_its_result_are_let_go_with_its_request():
+    """Nothing holds a job's result once the request that asked for it has it, even while
+    the request's claim lives: the claim's hook on the job is taken back when the job ends.
+    Left there, claim, hook and job held each other, and only Python's cycle collector freed
+    the result: seldom, in a server that makes few objects and 400 MB arrays."""
+    import gc
+    import weakref
+
+    class Result:
+        pass
+
+    queue, claim = demand.Queue(slots=1), demand.Claim()
+    gc.disable()
+    try:
+        result = demand.claimed(claim, queue.run, "a", 0, Result)
+        seen = weakref.ref(result)
+        del result
+        assert seen() is None
+    finally:
+        gc.enable()
+
+
 def test_the_queues_are_reported():
     body = TestClient(create_app({})).get("/api/queue").json()
     assert {"computing", "waiting on queued work", "slots"} <= set(body["requests"])

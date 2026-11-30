@@ -25,6 +25,14 @@ and a release that breaks it says so here.
 
 ### Serving
 
+- **Fixed:** a server's memory no longer grows past its cache while it serves queued work
+  (an op with `slots`). Each request waiting on a queued job gave its claim a hook that
+  held the job, and the claim held the hook, so a finished job and its result stayed until
+  Python's cycle collector next ran, which is seldom in a server that makes few objects and
+  large arrays. A server whose blocks are 400 MB sat 60 GB above its 86 GB cache
+  after 800 chunk requests, and one was killed at its job's memory limit; a full collection
+  gave it back at once. The hooks are taken back when the job ends (`Claim.forget`), so the
+  result is freed with the last request that reads it.
 - `serve --device` tries the GPU when it starts, with a kernel compiled for that machine and
   environment and a matrix product: `auto`
   resamples on the CPU, with a warning, where CuPy cannot run on it, and `cuda` stops with
