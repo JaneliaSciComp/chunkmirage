@@ -1,5 +1,5 @@
 """chunkmirage schema: the one definition of pipelines, ops and register:// parameters that
-the browser engine (web/) generates its types from."""
+the browser engine (web/engine) generates its types from."""
 
 import json
 from pathlib import Path
@@ -11,11 +11,11 @@ from chunkmirage.ops.base import list_ops
 from chunkmirage.schema import dumps, spec_schema
 from chunkmirage_contrib.sources.register import RegisterParams
 
-WEB_COPY = Path(__file__).parents[1] / "web" / "src" / "generated" / "chunkmirage.schema.json"
+WEB_COPY = Path(__file__).parents[1] / "web" / "engine" / "src" / "generated" / "chunkmirage.schema.json"
 
 
 def test_the_browser_engine_has_the_current_schema():
-    # after changing a model: chunkmirage schema --out web/src/generated/chunkmirage.schema.json,
+    # after changing a model: chunkmirage schema --out web/engine/src/generated/chunkmirage.schema.json,
     # then npm run gen in web/ (CI checks the generated TypeScript matches)
     assert WEB_COPY.read_text() == dumps()
 

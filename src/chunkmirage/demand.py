@@ -16,7 +16,7 @@ Python, with no claim) is never dropped. The server bounds how many requests com
 with :class:`Slots`, and a request waiting on a queue's work gives its slot up meanwhile, so
 cheap requests never wait behind expensive ones. A read that needs many chunks computes
 them at once on a pool of a thread per core (:func:`gather`), on behalf of its request. The
-browser engine's ``web/src/demand.ts`` keeps the same rules for its expensive work.
+browser engine's ``web/engine/src/demand.ts`` keeps the same rules for its expensive work.
 """
 
 from __future__ import annotations

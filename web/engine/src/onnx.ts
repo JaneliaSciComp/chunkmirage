@@ -7,7 +7,7 @@
 // per model and shared by the views that use it (`retain` and `release`), and one call into
 // ORT runs at a time on the page, whatever its session: a forward pass, a session built or
 // released (`exclusive`). ORT's WebAssembly runtime is fetched from `wasmPaths`, ort/ beside
-// the page by default, where the Vite plugin in web/vite-ort.ts serves it.
+// the page by default, where the Vite plugin in web/engine/vite-ort.js serves it.
 import * as ort from "onnxruntime-web/webgpu";
 import { asReals, type Numbers } from "./asread.ts";  // with its extension: Node's runner (npm test) resolves no other
 import { prod, type Block, type Stage } from "./stages.ts";  // with its extension: Node's runner (npm test) resolves no other
@@ -46,7 +46,7 @@ export function exclusive<T>(pass: () => Promise<T>): Promise<T> {
   return mine;
 }
 /** `wasmPaths`: where ORT's WebAssembly runtime is served from, ort/ beside the page by
- * default (web/vite-ort.ts puts it there); `log` hears what the sessions do. */
+ * default (web/engine/vite-ort.js puts it there); `log` hears what the sessions do. */
 export interface OnnxOptions { wasmPaths?: string; log?: (line: string) => void }
 
 export class Onnx {

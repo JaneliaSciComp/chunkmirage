@@ -2,9 +2,8 @@
 // the browser engine (engine.ts) as OME-Zarr, and shown in Neuroglancer.
 import { CARDS, type CardLayer, type OpControl, type PipelineCard, pythonInput, pythonViews, type Timeline } from "./cards";
 import { codeEditor } from "./editor";
-import { Engine, TO_SECONDS } from "./engine";
-import schema from "./generated/chunkmirage.schema.json";
-import type { Control, StoreStats, ViewAxis } from "./types";
+import { Engine, TO_SECONDS, type Control, type StoreStats, type ViewAxis } from "chunkmirage-web";
+import schema from "chunkmirage-web/schema.json";
 
 const TO_METRES: Record<string, number> = { nanometer: 1e-9, nm: 1e-9, micrometer: 1e-6, um: 1e-6, millimeter: 1e-3, meter: 1, m: 1 };
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -509,7 +508,7 @@ $("copy").addEventListener("click", () => void navigator.clipboard.writeText($("
 start().catch((e) => { console.error(e); status(`Failed: ${(e as Error).message ?? e}`); });
 
 // ------------------------------------------------ served from this machine: a log
-/** On a page served by web/serve.py (which answers its first post to /log), what the engine
+/** On a page served by web/viewer/serve.py (which answers its first post to /log), what the engine
  * is doing (every 2 s while it changes: chunks computed, running, waiting, given up, failed,
  * and the service worker's store reads), each chunk that failed, and the page's, viewer's and
  * service worker's errors, posted to /log, which prints them: a demo followed from the

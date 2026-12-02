@@ -233,9 +233,9 @@ multiscales of the zarr frontends (`wa.ome_multiscales`) and every format's chun
 (`wa.chunk_key`, `wa.parse_chunk_key`), so a served dataset reads back by the rules it was
 written by; N5 attributes and precomputed `info` are chunkmirage's own, as worldarray writes
 neither. The browser engine's TypeScript readers place arrays by the same rules
-(`web/src/placement.ts`) and its OME builder (`web/src/layout.ts`) writes as worldarray
+(`web/engine/src/placement.ts`) and its OME builder (`web/engine/src/layout.ts`) writes as worldarray
 does; `npm test` runs worldarray's two fixtures, of layouts read and of multiscales written,
-against them (`web/test/metadata.test.ts`).
+against them (`web/engine/test/metadata.test.ts`).
 
 **Packaging: uv.** Everything the core needs is on PyPI. cellmap-flow can keep pixi for
 CUDA/torch and depend on chunkmirage as a normal PyPI/git dependency.
@@ -311,7 +311,7 @@ or astronomy? is a ratio of two bands geo?): if it has an algorithm in it, it go
 | package | holds |
 | ------- | ----- |
 | `chunkmirage` | the pipeline, cache, demand queue, server, REST API and CLI; the frontends, and `materialize`, which writes a dataset as they serve it (their own metadata and encoded chunks, so a store reads back as the dataset did); readers of stored formats (zarr, N5, precomputed, HDF5); `scene://` and the transforms (the pipeline's own resampler uses them), and that resampler on a GPU (the same code with CuPy for numpy, `gpu.py`, loaded only when a device is set: interpolation is what the core's own sources do, so a faster way to do it stays with them; CuPy rather than PyTorch because its calls are numpy's and scipy's, so one code path serves both and the CPU's tests cover it); the sources that compose other sources (`stack://`, `flip://`, `warp://`); meshes, a frontend's way of serving a surface; and two ops: `downsample`, which the pipeline runs to make the pyramid of an op bound to one resolution, and `python`, code carried in the spec |
-| `chunkmirage_contrib` | every other op (filters, thresholds, morphology, labelling, detectors, terrain); the computed sources (`synthetic://`, `register://`, `stitch://`, GeoTIFF reading); the registration solver, stitching and tracking; and, in `web/src/contrib/`, the browser pages built on them |
+| `chunkmirage_contrib` | every other op (filters, thresholds, morphology, labelling, detectors, terrain); the computed sources (`synthetic://`, `register://`, `stitch://`, GeoTIFF reading); the registration solver, stitching and tracking; and, in `web/engine/src/contrib/`, the browser pages built on them |
 
 Contrib reaches the core only through the entry points any other package would use:
 `chunkmirage.ops`, `chunkmirage.sources`, `chunkmirage.source_matchers` (files told apart by
@@ -365,7 +365,7 @@ Fully client-side is feasible and would make a compelling hosted demo:
   stays standalone all the same, since its wheel holds only `src/chunkmirage`. Demos that
   span several projects, and plugins with ops for both engines, would be repos of their
   own, built on the published packages.
-* The first piece is registration: `web/register.html` reads two OME-Zarr
+* The first piece is registration: `web/viewer/register.html` reads two OME-Zarr
   images from their URLs with `zarrita.js` (range requests into sharded stores, zstd and
   blosc through numcodecs) and fits the same field as `register://` in WebGPU compute
   shaders, with the gradients written out by hand (WGSL has no autograd, and no float
@@ -423,7 +423,7 @@ much of what was read came from the cache. Fed the same affine and
   deep in z) is halved on the page before the solve, as a stored pyramid would be (the
   voxels' means, then normalized). So all of `register://` runs client side. WebGPU and service workers
   need a secure page, and a service worker will not run on a certificate that was only
-  clicked through: `web/serve.py` serves the build over https with the
+  clicked through: `web/viewer/serve.py` serves the build over https with the
   self-signed certificate (trusted once in the system; it is made to the rules macOS and
   browsers apply even then, at most 398 days and for server authentication) or over plain
   http for `localhost`, and relays the standard Neuroglancer client under `/ng/`. The docs
@@ -433,7 +433,7 @@ much of what was read came from the cache. Fed the same affine and
   [browser/register.html](https://janeliascicomp.github.io/chunkmirage/browser/register.html).
   Nothing of Neuroglancer is kept in this repo. With no images in its link the page opens
   with an example, two fly brain templates (JRC2018F and FCWB) as they are stored:
-  `web/scripts/fetch_example.py` copies them at deploy time from the OME-NGFF
+  `web/viewer/scripts/fetch_example.py` copies them at deploy time from the OME-NGFF
   transformation examples, whose bucket allows no CORS and uses a draft 0.6 layout,
   rewriting only the metadata as 0.5, and the site serves them next to the page. So the
   example needs no CORS, no VPN and no local network access. It can also start from the
@@ -484,11 +484,24 @@ much of what was read came from the cache. Fed the same affine and
 
 ### Another page on the engine
 
-A page of another project builds on the engine as the demos do: it clones `web/` at a
+`web/` holds two npm workspaces: the engine (`web/engine`, the package `chunkmirage-web`)
+and the viewer built on it (`web/viewer`, `chunkcast`: the gallery, the demo pages, the code
+panel and its chat). The viewer imports the engine as any other page does, by the package's
+name and the subpaths its `exports` list (`.`, `./registration`, `./onnx`, `./relay`,
+`./schema.json`, `./vite`), never an engine file by its path; `web/viewer/test/boundary.test.ts`
+fails on a relative path that leaves `web/viewer`. So the engine stays a library of the
+Python package's, changed with it in one pull request, and the viewer can move to a repo of
+its own, its dependency on the engine the one line that changes.
+
+A page of another project builds on the engine as the viewer does: it clones `web/` at a
 commit (nothing of `web/` is published to npm yet, and the Python package's wheel holds
-none of it), imports `web/src/engine.ts` and what it needs beside it, and bundles them as
-the demos are bundled (Vite; the Pyodide workers import the package's Python from `src/`
-as text). What such a page gets, in the order it uses it:
+none of it), depends on `web/engine` as the package `chunkmirage-web`, imports from it, and
+bundles it as the viewer is bundled: Vite, with the engine's plugins (`plugins: [engine()]`
+from `chunkmirage-web/vite`), which build the service worker and let the dev server read the
+package's Python from `src/`, which the Pyodide workers import as text. The plugins are
+JavaScript (`web/engine/vite.js`, typed by `vite.d.ts`), not TypeScript, since Node loads a
+Vite config's plugins from a package as they are; the engine's code for the page is
+TypeScript, which the page's build compiles. What such a page gets, in the order it uses it:
 
 * `Engine.start(views, status, {packages, python})` registers the service worker, starts
   the reader and opens `views`' sources; `Engine.read(view, level, lo, hi)` then reads a
@@ -496,7 +509,7 @@ as text). What such a page gets, in the order it uses it:
   6 s and 15 MB) loads only when a view needs it, that is has ops to run, a `synthetic://`
   source or a mesh: a view with no ops is planned on the page from its source alone and
   served from the reader, each chunk the region as read placed whole in the chunk
-  (`web/src/asread.ts`), and a view whose chunks the page computes itself needs none
+  (`web/engine/src/asread.ts`), and a view whose chunks the page computes itself needs none
   either. Such a view's chunks queue coarsest level first, not finest: a coarse chunk read
   costs no more than a fine one and covers eight times the space (a `chunksizes://` level
   far less), so zoomed out the whole picture comes first and the finer level fills it in. So a page that serves only such views never loads Python; one that will `call()`
@@ -522,7 +535,7 @@ as text). What such a page gets, in the order it uses it:
   chunks no client waits for any more dropped unrun), keeps the chunks a while (256 MB)
   and serves them as OME-Zarr 0.5, zarr v2 and GeoZarr at `Engine.url(view)` and the rest.
 * `Engine.serveStages(view, info, chunk, from, stages, padding)` serves a view the page
-  computes in stages (`web/src/stages.ts`), the browser's side of the Python pipeline's
+  computes in stages (`web/engine/src/stages.ts`), the browser's side of the Python pipeline's
   per-stage cache: each stage has a `key` (the page's hash of what it computes: a model's
   weights and parameters), a `halo`, its output `dtype` and the leading axes it adds, and a
   `produce(input, at)` that makes its output block from its input, the stage before's
@@ -532,7 +545,7 @@ as text). What such a page gets, in the order it uses it:
   at 16 nm), the box on that grid grown by its halo, padded past the array's edge as the
   pipeline pads (`padding`, edge or zero); a stage may return its block whole or shaved by
   its halo, as an op may. A stage's block is the typed array of the dtype it declares, any
-  the engine's table knows (`TYPED` in `web/src/asread.ts`: numpy's names for the integers
+  the engine's table knows (`TYPED` in `web/engine/src/asread.ts`: numpy's names for the integers
   of 8 to 64 bits and the floats of 32 and 64), the 64-bit integers as `BigUint64Array` and
   `BigInt64Array`, whose elements are bigints, so a segmentation's labels past 2^53
   (`np.uint64` as the Python ops write it) reach the chunk whole and are served as zarr's
@@ -546,7 +559,7 @@ as text). What such a page gets, in the order it uses it:
   asked for twice while on its way is made once; the last stage's
   output is placed whole in the chunk, its added axes first, as the Pyodide workers lay a
   chunk out. `serve` is the one-stage case with the page doing the reading.
-* An `onnx` stage (`web/src/onnx.ts`): a model's forward pass as a stage of such a view,
+* An `onnx` stage (`web/engine/src/onnx.ts`): a model's forward pass as a stage of such a view,
   ONNX Runtime Web on the GPU through its WebGPU execution provider, on WebAssembly (the
   CPU) when the browser has none. `new Onnx({wasmPaths, log})` holds the sessions, one per
   model (`OnnxModel`: a key that is its identity, its bytes when first needed, the tensors
@@ -565,16 +578,16 @@ as text). What such a page gets, in the order it uses it:
   wrote as the stage's block. Nothing of a model's meaning is in it: what its input is
   normalized to and what its output means are stages of the page's own, before and after,
   and whatever describes its models stays with the page. ORT's WebAssembly runtime (27 MB)
-  is served beside the page by the Vite plugin in `web/vite-ort.ts` (`plugins:
+  is served beside the page by the Vite plugin in `web/engine/vite-ort.js` (`plugins:
   [ortRuntime()]` in the page's Vite config), from the installed package in development
   and copied into the build, so the page loads nothing from a CDN. The demos do not use it:
-  `onnxruntime-web` is an optional peer dependency of `web/`, installed by a page that has
+  `onnxruntime-web` is an optional peer dependency of the engine, installed by a page that has
   the stage and by nothing else (the demos' builds carry none of it), and a dev dependency,
   so the stage is typed with the rest and run in `npm test` through the WebAssembly backend,
   which runs in Node as in a browser without WebGPU, on two models of a hundred bytes
-  (`web/test/onnx.test.ts`, the models written by `web/test/fixtures/make_onnx.py`).
+  (`web/engine/test/onnx.test.ts`, the models written by `web/engine/test/fixtures/make_onnx.py`).
 * `Engine.materialize(view, store, options)` writes a region of a served view into a store
-  as an OME-Zarr of its own (`web/src/materialize.ts`), to open again later or copy where
+  as an OME-Zarr of its own (`web/engine/src/materialize.ts`), to open again later or copy where
   other tools read it: a model's output over a box, computed once in the page and kept.
   The store is anything with `put(path, bytes)`; `directoryStore(dir, root)` makes one of
   a `FileSystemDirectoryHandle` (a folder the visitor picks with
@@ -594,7 +607,7 @@ as text). What such a page gets, in the order it uses it:
   `written`, `bytes` for the array's chunks; `computed`, `needed` for the served chunks) and
   `attributes` (the consumer's provenance, beside the OME metadata). It resolves with
   `{chunks, written, skipped, bytes, aborted}`. The layout is the one the engine serves for
-  the view, from one module (`web/src/layout.ts`) for both, with the one level written as
+  the view, from one module (`web/engine/src/layout.ts`) for both, with the one level written as
   the group's one dataset at `0` with its own scale and translation (moved to the box's
   first voxel, with the box's extent), so it lands where the view does
   ([formats](concepts/formats.md#a-region-written-to-a-store-browser-engine)). A box that
@@ -624,7 +637,7 @@ as text). What such a page gets, in the order it uses it:
   [roadmap](roadmap.md) item 1: an explicit write of a box, asked for by the page, not yet
   the cache on disk that browsing fills. The parts that need no engine (the chunks of a
   box, the files, gzip, the stitching, the loop over any producer, the stores) run in
-  `npm test`, the result read back by zarrita (`web/test/materialize.test.ts`).
+  `npm test`, the result read back by zarrita (`web/engine/test/materialize.test.ts`).
 * `Engine.unserve(view)` stops serving a view: its infos, producer and kept chunks are
   forgotten and chunks of it waiting to be computed dropped, so a page that serves a model
   again under a new name (viewers cache by URL, so an edit is a new name) does not keep the
@@ -632,12 +645,12 @@ as text). What such a page gets, in the order it uses it:
   waiting chunks and forgets every view; a page that opens another source then starts a
   fresh `Engine`, whose URLs carry a new page id, so a viewer fetches afresh.
 * The service worker. The engine registers `sw.js` beside the page, by name, as a classic
-  script, which cannot import: `web/vite.config.ts` builds it on its own, one file with
+  script, which cannot import: the engine's Vite plugin (`web/engine/vite.js`) builds it on its own, one file with
   what it shares with the pages inside, and fails the build if it imports anything. A page
   with routes of its own (an API its page answers, files picked on the machine) bundles its
-  own service worker from `web/src/relay.ts`, as `web/src/sw.ts` is: `relay(request,
+  own service worker from `web/engine/src/relay.ts`, as `web/engine/src/sw.ts` is: `relay(request,
   {pick, timeout})` asks the open pages (all of them, or those `pick` chooses) for the
-  request (an `Ask`, `web/src/types.ts`: its `path`, the URL's pathname alone; its `search`,
+  request (an `Ask`, `web/engine/src/types.ts`: its `path`, the URL's pathname alone; its `search`,
   the query string with its `?` or empty, where a page's API reads `?offset=12`; its range,
   method, headers and body), and streams the answer, a chunk's body once computed or an
   event stream's pieces as they come, telling the page when the client gives up;
@@ -645,7 +658,7 @@ as text). What such a page gets, in the order it uses it:
   `metadata(url)` says which requests are a store's metadata, which a page's worker leaves
   to the network so that Chrome may ask the visitor about a private-network host
   ([caching](concepts/caching.md#in-the-browser-engine)). On the page, `route(prefix,
-  handler)` (`web/src/routes.ts`) answers the asks whose path holds a prefix (the path, not
+  handler)` (`web/engine/src/routes.ts`) answers the asks whose path holds a prefix (the path, not
   the query, so a route matches whatever a request's parameters):
   the engine routes its share of `/virtual/` there, a page adds its own beside it, and a
   page with no route for a path declines it at once, so the worker never waits on a page

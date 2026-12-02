@@ -10,9 +10,7 @@
 // their track's number, so each lineage is one segment, one colour, in every frame (the
 // bucket's own ids change from frame to frame). Their volumes are plotted as frames come in.
 // Double-click a nucleus to follow it, a tracked one again to drop its track.
-import { Engine } from "../engine";
-import { TYPED } from "../ome";
-import type { ViewInfo } from "../types";
+import { Engine, TYPED, type ViewInfo } from "chunkmirage-web";
 
 const BASE = "https://allencell.s3.amazonaws.com/aics/nuc-morph-dataset/hipsc_fov_nuclei_timelapse_dataset/"
   + "hipsc_fov_nuclei_timelapse_data_used_for_analysis/baseline_colonies_fov_timelapse_dataset/20200323_09_small";

@@ -12,7 +12,7 @@ import { fromStore, metadata, passThrough, relay, stats, type StoreStats } from 
 const STORED = /\/virtual\/[^/]+\/precomputed\/[^/]+\/stored\/([A-Za-z0-9_-]+)\/(.+)$/;
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
-// on a page served by web/serve.py (the page says so: pipeline.ts's logToServer), store reads
+// on a page served by web/viewer/serve.py (the page says so: pipeline.ts's logToServer), store reads
 // that failed, posted to its /log
 let logging = false;
 function watched(url: string, answer: Promise<Response>): Promise<Response> {

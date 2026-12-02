@@ -206,7 +206,7 @@ work is shared and dropped as its own); the request gives its slot up while it w
 runs any chunk no thread has started yet itself, so chains of stages whose chunks gather
 their inputs in turn cannot deadlock. A request's whole chain of inputs used to run in its
 one thread, so the first view of a deep chain used one core. The
-browser page keeps the same rules (`web/src/demand.ts`); it learns of a given-up request
+browser page keeps the same rules (`web/engine/src/demand.ts`); it learns of a given-up request
 from its streamed reply being cancelled, a service worker being told of nothing else.
 
 The browser page has one class of work more: chunks it computes for itself, in the

@@ -1,6 +1,6 @@
 // Page views of the docs counted with GoatCounter (no cookies, nothing personal), on the live
 // site only: the page's path, its title, the screen width and the referring site's domain, sent
-// as the browser demos send theirs (web/src/count.ts). https://www.goatcounter.com
+// as the browser demos send theirs (web/viewer/src/count.ts). https://www.goatcounter.com
 // David's GoatCounter site, shared with his other projects; every path starts /chunkmirage/.
 (() => {
   if (location.hostname !== "janeliascicomp.github.io" || navigator.webdriver) return;

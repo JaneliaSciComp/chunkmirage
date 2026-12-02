@@ -4,7 +4,7 @@ v2 with OME-Zarr 0.4, or N5), the metadata and each chunk byte for byte what a c
 fetch, so the store reads back as the dataset did, a stored source of its own. A stage
 computed once (a registration's pass, a model's output over a region) can then be read
 from disk instead of computed again. The browser engine's ``Engine.materialize``
-(``web/src/materialize.ts``) writes a view's region the same way.
+(``web/engine/src/materialize.ts``) writes a view's region the same way.
 
 The metadata goes first, every level's, so a store whose writing stopped part way is still
 the dataset, zero where no chunk was written yet. Chunks are computed several at once
