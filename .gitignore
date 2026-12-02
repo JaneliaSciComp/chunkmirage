@@ -19,3 +19,5 @@ site/
 
 # vendored test fixtures are OME-Zarr hierarchies
 !tests/data/**/*.zarr/
+# the browser engine's copy of src/'s Python (web/engine/python.js)
+web/engine/python/

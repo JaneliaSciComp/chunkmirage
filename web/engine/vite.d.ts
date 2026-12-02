@@ -2,7 +2,7 @@
 import type { Plugin } from "vite";
 
 /** The plugins a page built on the engine needs: the service worker's build (sw.js beside the
- * page) and the dev server's access to chunkmirage's Python. */
+ * page) and chunkmirage's Python for its workers (python/, copied from src/ in the repo). */
 export function engine(): Plugin[];
 /** ONNX Runtime Web's WebAssembly runtime served beside the page under `prefix` (default "ort"),
  * for a page with an onnx stage. */

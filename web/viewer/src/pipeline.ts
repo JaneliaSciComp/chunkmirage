@@ -2,8 +2,8 @@
 // the browser engine (engine.ts) as OME-Zarr, and shown in Neuroglancer.
 import { CARDS, type CardLayer, type OpControl, type PipelineCard, pythonInput, pythonViews, type Timeline } from "./cards";
 import { codeEditor } from "./editor";
-import { Engine, TO_SECONDS, type Control, type StoreStats, type ViewAxis } from "chunkmirage-web";
-import schema from "chunkmirage-web/schema.json";
+import { Engine, TO_SECONDS, type Control, type StoreStats, type ViewAxis } from "chunkmirage";
+import schema from "chunkmirage/schema.json";
 
 const TO_METRES: Record<string, number> = { nanometer: 1e-9, nm: 1e-9, micrometer: 1e-6, um: 1e-6, millimeter: 1e-3, meter: 1, m: 1 };
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;

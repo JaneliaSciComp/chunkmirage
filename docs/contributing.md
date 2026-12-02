@@ -142,8 +142,9 @@ to the stable API waits for a major release.
 ## Releasing
 
 1. Move the changelog's entries under `Unreleased` to the new version, and set that version in
-   `pyproject.toml` and `chunkmirage/__init__.py` (`tests/test_docs.py` checks the three
-   agree).
+   `pyproject.toml`, `chunkmirage/__init__.py` and the browser engine's
+   `web/engine/package.json`, the last in npm's spelling (`0.1.0a7` is `0.1.0-alpha.7`;
+   `tests/test_docs.py` checks the four agree), then `npm install` in `web/` for its lockfile.
 2. Merge to `main` with CI green.
 3. Publish to PyPI only when the owners say so: a GitHub release tagged `v<version>` runs
    `.github/workflows/publish.yml`, which builds the wheel and uploads it (a manual run of

@@ -484,7 +484,7 @@ much of what was read came from the cache. Fed the same affine and
 
 ### Another page on the engine
 
-`web/` holds two npm workspaces: the engine (`web/engine`, the package `chunkmirage-web`)
+`web/` holds two npm workspaces: the engine (`web/engine`, the package `chunkmirage`)
 and the viewer built on it (`web/viewer`, `chunkcast`: the gallery, the demo pages, the code
 panel and its chat). The viewer imports the engine as any other page does, by the package's
 name and the subpaths its `exports` list (`.`, `./registration`, `./onnx`, `./relay`,
@@ -493,12 +493,16 @@ fails on a relative path that leaves `web/viewer`. So the engine stays a library
 Python package's, changed with it in one pull request, and the viewer can move to a repo of
 its own, its dependency on the engine the one line that changes.
 
-A page of another project builds on the engine as the viewer does: it clones `web/` at a
-commit (nothing of `web/` is published to npm yet, and the Python package's wheel holds
-none of it), depends on `web/engine` as the package `chunkmirage-web`, imports from it, and
+A page of another project builds on the engine as the viewer does: it depends on the package
+`chunkmirage` (npm; the Python package's wheel holds none of `web/`), imports from it, and
 bundles it as the viewer is bundled: Vite, with the engine's plugins (`plugins: [engine()]`
-from `chunkmirage-web/vite`), which build the service worker and let the dev server read the
-package's Python from `src/`, which the Pyodide workers import as text. The plugins are
+from `chunkmirage/vite`), which build the service worker and give the Pyodide workers the
+Python package's code, which they import as text from `python/` in the package. That is a
+copy of the modules of `src/` the browser runs (`web/engine/python.js` lists them), made
+when the package is packed or published (`prepack`), and in this repo by the plugin before
+a build or a dev server, and again as a file changes; git holds `src/` alone. So the page
+runs the Python of the engine it installed, never of another version, and reads nothing
+outside the package. The plugins are
 JavaScript (`web/engine/vite.js`, typed by `vite.d.ts`), not TypeScript, since Node loads a
 Vite config's plugins from a package as they are; the engine's code for the page is
 TypeScript, which the page's build compiles. What such a page gets, in the order it uses it:
@@ -646,7 +650,9 @@ TypeScript, which the page's build compiles. What such a page gets, in the order
   fresh `Engine`, whose URLs carry a new page id, so a viewer fetches afresh.
 * The service worker. The engine registers `sw.js` beside the page, by name, as a classic
   script, which cannot import: the engine's Vite plugin (`web/engine/vite.js`) builds it on its own, one file with
-  what it shares with the pages inside, and fails the build if it imports anything. A page
+  what it shares with the pages inside, and fails the build if it imports anything; the dev
+  server (`vite`) gets the same build at each request for `sw.js`, since Vite's own modules
+  import, and before it had none, so no page served in development showed a view. A page
   with routes of its own (an API its page answers, files picked on the machine) bundles its
   own service worker from `web/engine/src/relay.ts`, as `web/engine/src/sw.ts` is: `relay(request,
   {pick, timeout})` asks the open pages (all of them, or those `pick` chooses) for the

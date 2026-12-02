@@ -1,4 +1,4 @@
-// The viewer uses the engine as a package: it imports "chunkmirage-web" and the subpaths its
+// The viewer uses the engine as a package: it imports "chunkmirage" and the subpaths its
 // package.json exports, never an engine file by its path. So the viewer can move to a repo
 // of its own (chunkcast) with only its dependency on the engine changed, and the engine's files
 // can change without breaking it. This fails on any relative path in the viewer (an import,
@@ -37,5 +37,5 @@ test("the viewer reaches the engine only through its package", () => {
       if (target.startsWith("..")) outside.push(`${relative(VIEWER, file)}: "${spec}"`);
     }
   }
-  assert.deepEqual(outside, [], "import these from \"chunkmirage-web\" (or a subpath its package.json exports) instead");
+  assert.deepEqual(outside, [], "import these from \"chunkmirage\" (or a subpath its package.json exports) instead");
 });

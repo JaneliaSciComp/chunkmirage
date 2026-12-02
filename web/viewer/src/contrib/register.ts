@@ -5,9 +5,9 @@
 import {
   asReals, Cancelled, Claim, nearestLevel, openImage, percentiles, prod, queue, readLevel,
   type Affine, type ControlGrid, type FromWorker, type Image, type Later, type Numbers, type RegisterParams, type Reply, type StoreStats, type ToWorker, type ViewKind, type Volume,
-} from "chunkmirage-web";
-import { affineDistance, Blocks, chunkWorker, findAffine, gpu, halve, normalize, solve, type FoundAffine, type Settings } from "chunkmirage-web/registration";
-import schema from "chunkmirage-web/schema.json";
+} from "chunkmirage";
+import { affineDistance, Blocks, chunkWorker, findAffine, gpu, halve, normalize, solve, type FoundAffine, type Settings } from "chunkmirage/registration";
+import schema from "chunkmirage/schema.json";
 
 const CHUNK = [16, 128, 128];    // chunks of the registered volume, z, y, x
 const MAX_VOXELS = 1 << 22;      // finest automatic level: the whole level sits on the GPU

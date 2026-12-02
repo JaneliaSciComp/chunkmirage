@@ -5,7 +5,7 @@
 // into the build under the same prefix, so a deployed page carries the version npm
 // installed and loads nothing from a CDN. A page registers it in its Vite config:
 //
-//   import { ortRuntime } from "chunkmirage-web/vite";
+//   import { ortRuntime } from "chunkmirage/vite";
 //   export default defineConfig({ plugins: [engine(), ortRuntime()] });
 //
 // JavaScript, not TypeScript: Node loads a Vite config's plugins as they are (vite.d.ts types them).

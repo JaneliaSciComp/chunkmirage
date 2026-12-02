@@ -1,16 +1,16 @@
 {
-  "name": "chunkmirage-web-workspace",
+  "name": "chunkmirage-workspace",
   "private": true,
   "type": "module",
-  "description": "chunkmirage's browser code, two packages: the engine (engine/, chunkmirage-web) and the viewer built on it (viewer/, chunkcast)",
+  "description": "chunkmirage's browser code, two packages: the engine (engine/, chunkmirage) and the viewer built on it (viewer/, chunkcast)",
   "workspaces": [
     "engine",
     "viewer"
   ],
   "scripts": {
-    "gen": "npm run gen -w chunkmirage-web",
+    "gen": "npm run gen -w chunkmirage",
     "build": "npm run build -w chunkcast",
     "preview": "npm run preview -w chunkcast",
-    "check": "npm run check -w chunkmirage-web && npm run check -w chunkcast"
+    "check": "npm run check -w chunkmirage && npm run check -w chunkcast"
   }
 }

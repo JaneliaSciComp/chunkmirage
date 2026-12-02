@@ -5,7 +5,7 @@
 // written into GDAL's own file system, then translated to a GeoTIFF to download). Loaded
 // only when picked.
 import type { CardConsumers } from "./cards";
-import type { Engine } from "chunkmirage-web";
+import type { Engine } from "chunkmirage";
 
 /** Where a level's pixel (row, column) is, in the views' map projection. */
 function place(engine: Engine, view: string, level: number) {

@@ -6,6 +6,6 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["src", "vite.js", "vite-ort.js", "vite.d.ts"],
+  "include": ["src", "vite.js", "vite-ort.js", "vite.d.ts", "python.js"],
   "exclude": ["src/sw.ts", "src/relay.ts", "src/chunks.ts", "src/pyworker.ts", "src/reader.ts"]
 }
