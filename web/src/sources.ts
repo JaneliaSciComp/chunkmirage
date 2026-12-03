@@ -313,8 +313,8 @@ function precomputed(url: string): Promise<Source> {
 /** A precomputed volume (chunkmirage.sources.tensorstore_source): its scales the levels,
  * x-first lists reversed to C order, voxel 0's centre half a voxel past `voxel_offset`'s
  * corner, in nanometers; channels first. Chunks unsharded (<key>/x0-x1_y0-y1_z0-z1) or
- * sharded (neuroglancer_uint64_sharded_v1, identity hash), encoded raw, as JPEG (a chunk's
- * z planes one tall image, decoded by the browser) or compressed_segmentation. A chunk not
+ * sharded (neuroglancer_uint64_sharded_v1, identity hash), encoded raw, as JPEG (an image
+ * of any shape with the chunk's voxels, decoded by the browser) or compressed_segmentation. A chunk not
  * stored is zeros. */
 async function precomputedSource(url: string): Promise<Source> {
   const base = url.replace(/\/+$/, "");
