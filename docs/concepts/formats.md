@@ -928,8 +928,8 @@ but HDF5, and places them as above (`web/src/placement.ts`, worldarray's rules i
 TypeScript, which `npm test` runs on worldarray's fixture of metadata layouts): OME-Zarr
 v2/v3, zarr arrays outside an OME group (funlib, COSEM or xarray), N5 groups and arrays of
 three axes (gzip or raw), and Neuroglancer precomputed volumes, each scale a level, unsharded or sharded
-(`neuroglancer_uint64_sharded_v1` with the `identity` hash), encoded `raw`, `jpeg` (a
-chunk's z planes one tall image, decoded by the browser) or `compressed_segmentation`. A
+(`neuroglancer_uint64_sharded_v1` with the `identity` hash), encoded `raw`, `jpeg` (an
+image of any shape with the chunk's voxels, decoded by the browser) or `compressed_segmentation`. A
 precomputed URL may keep Neuroglancer's `precomputed://`. `gs://` and `s3://` URLs are
 fetched as Neuroglancer fetches them: `s3://` at the bucket's `https` URL, which S3 serves
 with CORS for a public bucket; `gs://` through the Cloud Storage JSON API

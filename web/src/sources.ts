@@ -313,8 +313,8 @@ function precomputed(url: string): Promise<Source> {
 /** A precomputed volume (chunkmirage.sources.tensorstore_source): its scales the levels,
  * x-first lists reversed to C order, voxel 0's centre half a voxel past `voxel_offset`'s
  * corner, in nanometers; channels first. Chunks unsharded (<key>/x0-x1_y0-y1_z0-z1) or
- * sharded (neuroglancer_uint64_sharded_v1, identity hash), encoded raw, as JPEG (a chunk's
- * z planes one tall image, decoded by the browser) or compressed_segmentation. A chunk not
+ * sharded (neuroglancer_uint64_sharded_v1, identity hash), encoded raw, as JPEG (an image
+ * of any shape with the chunk's voxels, decoded by the browser) or compressed_segmentation. A chunk not
  * stored is zeros. */
 async function precomputedSource(url: string): Promise<Source> {
   const base = url.replace(/\/+$/, "");
@@ -344,7 +344,7 @@ async function precomputedSource(url: string): Promise<Source> {
       ? await shards.chunk(compressedMorton(g, s.size.map((v, a) => Math.ceil(v / chunk[a]))))
       : await bytesAt(`${dir}/${chunkName(lo.map((v, a) => v + off[a]), hi.map((v, a) => v + off[a]))}`);
     if (!bytes) return { data: new T(n * channels), shape };
-    if (encoding === "jpeg") return { data: await jpeg(bytes, size[0], size[1] * size[2], channels), shape };
+    if (encoding === "jpeg") return { data: await jpeg(bytes, n, channels), shape };
     if (encoding === "compressed_segmentation") {
       if (dtype !== "uint32" && dtype !== "uint64") throw new Error(`${dir}: compressed_segmentation of ${dtype}`);
       return { data: compressedSegmentation(bytes, size, channels, s.compressed_segmentation_block_size ?? [8, 8, 8], dtype === "uint64"), shape };
@@ -373,14 +373,18 @@ const bytesAt: Fetch = async (url, range) => {
   return range && r.status === 200 ? buf.slice(range[0], range[1]) : buf;
 };
 
-/** A JPEG `width` × `height` pixels (a chunk's x by its y × z) as `channels` planes of uint8
- * (one: gray; three: red, green, blue), decoded by the browser without colour management. */
-async function jpeg(bytes: ArrayBuffer, width: number, height: number, channels: number): Promise<Uint8Array> {
+/** A JPEG of `pixels` pixels (a chunk's x × y × z) as `channels` planes of uint8 (one: gray;
+ * three: red, green, blue), decoded by the browser without colour management. The format
+ * leaves the image's width and height to the writer, as long as its pixels, row by row, are
+ * the chunk's voxels with x fastest: x wide and y × z tall is usual, and x × y wide and z
+ * tall (a slice to a row) is what some of Janelia's volumes hold. */
+async function jpeg(bytes: ArrayBuffer, pixels: number, channels: number): Promise<Uint8Array> {
   const image = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-  if (image.width !== width || image.height !== height) throw new Error(`a JPEG chunk ${image.width} × ${image.height}, not ${width} × ${height}`);
+  const { width, height } = image, n = width * height;
+  if (n !== pixels) throw new Error(`a JPEG chunk ${width} × ${height}, not the chunk's ${pixels} voxels`);
   const g = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true })!;
   g.drawImage(image, 0, 0); image.close();
-  const rgba = g.getImageData(0, 0, width, height).data, n = width * height, out = new Uint8Array(n * channels);
+  const rgba = g.getImageData(0, 0, width, height).data, out = new Uint8Array(n * channels);
   for (let c = 0; c < channels; c++) for (let i = 0; i < n; i++) out[c * n + i] = rgba[4 * i + c];
   return out;
 }

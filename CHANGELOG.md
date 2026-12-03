@@ -6,6 +6,14 @@ and a release that breaks it says so here.
 
 ## Unreleased
 
+### Browser
+
+- A precomputed volume whose JPEG chunks are not x wide and y × z tall reads. The format
+  leaves a chunk's image any width and height with the right number of pixels, and
+  `jrc_choroid-plexus-2`'s `fibsem-uint8.precomputed` on `janelia-cosem-datasets` holds
+  96³ chunks as 9216 × 96 images; every read of it failed with "a JPEG chunk 9216 × 96,
+  not 96 × 9216". Any image with the chunk's voxel count is read now, row by row.
+
 ### Install
 
 - The `cupy` extra is `cupy-cuda12x[ctk]>=14`: CuPy with the CUDA headers and libraries it
