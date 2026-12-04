@@ -158,7 +158,11 @@ class ChunkedSource(Source):
                 else:
                     owner = False
             if not owner:
-                event.wait()
+                # Its slot is free meanwhile (demand.Slots): the owner may have given its own
+                # up to wait on queued work, and takes one back to finish. Held here, by as
+                # many requests for the chunk as there are slots, it never could.
+                with demand._waiting():
+                    event.wait()
                 continue  # the owner has cached it (or failed); re-check the cache
             try:
                 data = self._compute_checked(index)

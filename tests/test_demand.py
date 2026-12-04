@@ -9,6 +9,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from chunkmirage import demand
+from chunkmirage.cache import LRUCache
 from chunkmirage.core import ArrayInfo, Box
 from chunkmirage.server import create_app
 from chunkmirage.sources.base import ChunkedSource
@@ -107,6 +108,33 @@ def test_a_request_waiting_on_queued_work_frees_its_slot():
     release.set()
     a.join(5)
     assert done == ["cheap", "expensive"] and slots.stats()["computing"] == 0
+
+
+def test_requests_for_a_chunk_being_computed_do_not_hold_the_slots_it_needs():
+    # one slot, one queue slot taken: the first request for a chunk gives its slot up while
+    # its queued work waits; a second for the same chunk takes the slot and waits for the
+    # first, which must have a slot back to finish
+    slots, queue = demand.Slots(1), demand.Queue(slots=1)
+    release = _blocked(queue)
+    info = ArrayInfo(shape=(2, 2, 2), dtype=np.float32, chunk_shape=(2, 2, 2), voxel_size=(1.0,) * 3,
+                     units=("",) * 3, axes=("z", "y", "x"))
+    src = ChunkedSource(info, lambda idx: queue.run("fit", 0, lambda: np.ones((2, 2, 2), np.float32)),
+                        LRUCache(1 << 20), "queued")
+    got = []
+
+    def ask():
+        got.append(demand.claimed(demand.Claim(), src.chunk, (0, 0, 0), slots=slots))
+
+    threads = [threading.Thread(target=ask, daemon=True) for _ in range(2)]
+    for t in threads:
+        t.start()
+        _settle()
+    assert slots.stats() == {"computing": 0, "waiting on queued work": 2, "slots": 1}
+    release.set()
+    for t in threads:
+        t.join(5)
+    assert len(got) == 2 and got[0] is got[1], "both have the one chunk"
+    assert slots.stats()["computing"] == 0
 
 
 def test_running_work_gives_up_once_no_request_waits_for_it():

@@ -41,6 +41,12 @@ and a release that breaks it says so here.
   after 800 chunk requests, and one was killed at its job's memory limit; a full collection
   gave it back at once. The hooks are taken back when the job ends (`Claim.forget`), so the
   result is freed with the last request that reads it.
+- **Fixed:** a server no longer stops answering when several requests want one chunk of
+  queued work (an op with `slots`, a refined `register://`) at once, as two viewers on one
+  view do. The request computing the chunk gives its slot up while its job waits in the
+  queue; the others, waiting for that request, held theirs, and once they held every slot
+  it could not take one back to finish, so each request after waited for good. A request
+  waiting for a chunk another is computing gives its slot up too.
 - `serve --device` tries the GPU when it starts, with a kernel compiled for that machine and
   environment and a matrix product: `auto`
   resamples on the CPU, with a warning, where CuPy cannot run on it, and `cuda` stops with
