@@ -4,7 +4,13 @@ Notable changes per release. Versions follow the rules in
 [contributing](docs/contributing.md#plugin-api-and-versioning): the plugin API is stable,
 and a release that breaks it says so here.
 
-## Unreleased
+## 0.1.0a8 (2026-12-04)
+
+An op at one resolution serves its level alone by default, two fixes for servers of queued
+work (memory that grew past the cache, and a server that stopped answering when several
+requests wanted one chunk), bigstream's fields straight into `warp://`, a GPU CuPy cannot
+use found at startup, and precomputed JPEG chunks of any image shape in the browser.
+The plugin API only grows: `Claim.forget`, and `axes` on `MultiscaleSource.nearest_level`.
 
 ### Browser
 
