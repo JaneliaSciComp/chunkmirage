@@ -194,7 +194,8 @@ held reading), and reads take different times, so ordering by queueing would run
 viewer's centre-first requests in stripes. A job only waits once its input is read, so a
 free slot never waits on a slow read. A request waiting on
 queued work gives its compute slot up meanwhile, so requests that need nothing expensive
-never wait behind ones that do. Work asked for from Python, with no request behind it, is
+never wait behind ones that do. So does a request waiting for a chunk that another request
+is computing, which leaves that one a slot to take back and finish in. Work asked for from Python, with no request behind it, is
 never dropped. Ten requests for
 full-resolution chunks of the fly templates' refined registration, each given up on after
 half a second, had all their block fits dropped; a patient request for another chunk was
