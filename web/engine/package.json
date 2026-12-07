@@ -1,7 +1,7 @@
 {
   "name": "chunkmirage",
   "private": true,
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-alpha.8",
   "type": "module",
   "description": "chunkmirage's browser engine: pipeline specs run in the page (Pyodide, WebGPU, ONNX Runtime Web) and served to Neuroglancer by a service worker",
   "license": "BSD-3-Clause",
