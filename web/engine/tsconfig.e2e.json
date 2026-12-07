@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node", "@webgpu/types", "vite/client"] },
+  "include": ["e2e", "playwright.config.ts"]
+}
