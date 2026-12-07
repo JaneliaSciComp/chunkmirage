@@ -8,6 +8,11 @@ and a release that breaks it says so here.
 
 ### Browser engine
 
+- **Added:** a `python` op's `apply`, and a page's own Python, can wait for a JavaScript
+  promise with `pyodide.ffi.run_sync` where the browser has JSPI (Chrome and Edge 137,
+  Firefox 153, Safari 27), for a GPU's result to come back, while staying synchronous code.
+  A worker still runs one message's Python at a time. The engine's tests run on Pyodide
+  itself, a dev dependency at the version the workers load, in Node with JSPI.
 - **Changed, for a page built on the engine:** `web/` is two npm workspaces, the engine
   (`web/engine`, the npm package `chunkmirage`) and the viewer built on it (`web/viewer`,
   `chunkcast`: the gallery, the demo pages, the code panel and its chat). A page imports

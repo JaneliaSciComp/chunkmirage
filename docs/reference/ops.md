@@ -146,7 +146,9 @@ naming the line.
 
 **Where it runs.** In the browser engine, always: the code runs in the visitor's own
 Pyodide workers, which load what it imports (numpy, scipy, scikit-image and the rest of
-Pyodide's packages; not torch, cupy or tensorstore). On a server, the code runs as the
+Pyodide's packages; not torch, cupy or tensorstore). Where the browser has JSPI (Chrome
+and Edge 137, Firefox 153, Safari 27), `apply` can also wait for a JavaScript promise with
+`pyodide.ffi.run_sync`, as a GPU's result needs; elsewhere `run_sync` raises. On a server, the code runs as the
 server's user, with its files, so `chunkmirage serve` refuses specs with `python` ops sent to
 `/api` unless started with `--allow-code`, which generates a token unless given `--token`
 ([CLI](cli.md#serve)). Pipelines built in your own process (`Pipeline`, `--op`) run it

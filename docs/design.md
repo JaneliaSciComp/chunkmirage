@@ -468,6 +468,21 @@ much of what was read came from the cache. Fed the same affine and
   decoded once for the page, and a piece it keeps is a whole store chunk (the inner chunk of
   a shard), since zarrita decodes all of a chunk to read any of it; a 65 MB sea-temperature
   tile in every worker, or decoded again for each part read, would not fit.
+* The workers' Python can wait for JavaScript. Where the browser has JSPI (WebAssembly's
+  JavaScript Promise Integration: Chrome and Edge 137, Firefox 153, Safari 27), a worker
+  calls its Python through Pyodide's `callPromising` (`web/engine/src/pycall.ts`), so the
+  code it runs, a `python` op's `apply` above all, can wait for a promise with
+  `pyodide.ffi.run_sync` as if the wait were a synchronous call: a GPU's result, read back
+  asynchronously, without `apply`, `chunkmirage.fused` and the server becoming asynchronous
+  (an `async def apply` would make all three so, and put an `await` before every GPU call).
+  Waiting this way costs no more than awaiting: on an Apple GPU in Chrome, the medians of
+  Python waiting for a Gaussian filter on the GPU with `run_sync` and with `await` were
+  within 1 ms of each other, from 3 to 19 ms a chunk. Without JSPI the call is plain, as
+  before, and `run_sync` raises. A worker runs one message's Python at a time, so a call
+  waiting in `run_sync` keeps its worker, as a long computation does, and what it prints
+  stays with its chunk. Pyodide 0.28 marks `callPromising` experimental:
+  `web/engine/test/pycall.test.ts` runs it on the Pyodide the workers load, in Node with
+  `--experimental-wasm-jspi`.
 * The page's engine (`engine.ts`) is shared by the Neuroglancer page and a map page, and
   serves each view as OME-Zarr and as GeoZarr (and a view read as stored from a precomputed
   volume as precomputed, its stored levels passed to Neuroglancer untouched, decoded by it
