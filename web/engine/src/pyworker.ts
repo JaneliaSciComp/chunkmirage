@@ -249,9 +249,9 @@ const loading = new Map<string, Promise<void>>();
 
 /** `call()`, again after loading what it failed to import: a package not loaded yet, or one
  * imported while it was still being installed (whose half-imported modules are dropped). */
-async function withPackages<T>(call: () => T): Promise<T> {
+async function withPackages<T>(call: () => T | Promise<T>): Promise<T> {
   for (let tries = 0; ; tries++) {
-    try { return call(); } catch (e) {
+    try { return await call(); } catch (e) {
       const text = String((e as Error)?.message ?? "");
       const name = (/No module named '(\w+)/.exec(text) ?? /`(\w+)` install you are using seems to be broken/.exec(text))?.[1];
       const pkg = name && provider(name);
