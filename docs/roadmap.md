@@ -96,8 +96,10 @@ describe shipped features as future work.
       computes in stages, with the model's output kept while its postprocessing changes;
       see the [design notes](design.md#another-page-on-the-engine). Python's ONNX Runtime
       op is still to do.)
-    * A CI job that runs the page headless and diffs its chunks against Python's, so the
-      engines cannot drift. Whether the page's WebGPU shaders can also serve Python
+    * A CI job that diffs the page's chunks against Python's, so the engines cannot drift.
+      (CI runs the engine headless already, with Playwright, on a page of its own: a
+      `python` op's chunk, served by the service worker, against the same chunk without
+      the op, and an `apply` that waits for JavaScript with `run_sync`.) Whether the page's WebGPU shaders can also serve Python
       (wgpu-py), as one implementation of the solver for both, is still to be measured
       against PyTorch.
 9. **Stages on the GPU.** Heavy work gains on a GPU (block matching, models, large

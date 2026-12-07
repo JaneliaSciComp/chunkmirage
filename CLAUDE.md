@@ -13,7 +13,8 @@ consumers, not the purpose. Architecture and rationale: `docs/design.md`.
 - Check: `uv run pytest -q && uv run ruff check src tests examples web && uv run mkdocs build --strict`.
 - Browser code (`web/`, TypeScript + Vite, two npm workspaces): the engine `web/engine`
   (`chunkmirage`) and the viewer `web/viewer` (`chunkcast`), which imports the engine only
-  by its package name (`web/viewer/test/boundary.test.ts`). `cd web && npm ci && npm run check`. After
+  by its package name (`web/viewer/test/boundary.test.ts`). `cd web && npm ci && npm run check`; the engine in headless Chromium (Playwright, network
+  needed): `npx playwright install chromium-headless-shell` once, then `npm run e2e -w chunkmirage`. After
   changing a Pydantic model it mirrors, regenerate its types:
   `uv run chunkmirage schema --out web/engine/src/generated/chunkmirage.schema.json && (cd web && npm run gen)`.
 - Do not push or create the GitHub repo unless asked.

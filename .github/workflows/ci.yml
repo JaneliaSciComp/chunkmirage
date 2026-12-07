@@ -42,3 +42,5 @@ jobs:
       - run: npm ci
       - run: npm run gen && git diff --exit-code engine/src/generated
       - run: npm run check
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run e2e -w chunkmirage  # the engine in headless Chromium: Pyodide's workers, the service worker, JSPI
