@@ -522,6 +522,14 @@ fails on a relative path that leaves `web/viewer`. So the engine stays a library
 Python package's, changed with it in one pull request, and the viewer can move to a repo of
 its own, its dependency on the engine the one line that changes.
 
+The package is not on the npm registry: each GitHub release has it attached, packed from the
+release's commit (`.github/workflows/publish.yml`), and a page depends on it by that file's
+URL, which also pins the version (here, for a release 0.1.0a9):
+
+```json
+"chunkmirage": "https://github.com/JaneliaSciComp/chunkmirage/releases/download/v0.1.0a9/chunkmirage-0.1.0-alpha.9.tgz"
+```
+
 A page of another project builds on the engine as the viewer does: it depends on the package
 `chunkmirage` (npm; the Python package's wheel holds none of `web/`), imports from it, and
 bundles it as the viewer is bundled: Vite 8 (a peer dependency, `^8.3.1`, as the plugins use

@@ -38,6 +38,9 @@ and a release that breaks it says so here.
 - **Fixed:** the pages work in Vite's dev server (`vite` in `web/viewer`): it serves `sw.js`,
   built from `web/engine/src/sw.ts` at each request, where it had none, so the service worker
   never started and no page showed a view.
+- **Added:** each GitHub release has the browser engine's npm package attached
+  (`chunkmirage-<version>.tgz`), for a page to depend on by its URL, as the package is not
+  on the npm registry.
 
 ## 0.1.0a8 (2026-12-04)
 

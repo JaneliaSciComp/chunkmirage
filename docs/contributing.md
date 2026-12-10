@@ -148,4 +148,5 @@ to the stable API waits for a major release.
 2. Merge to `main` with CI green.
 3. Publish to PyPI only when the owners say so: a GitHub release tagged `v<version>` runs
    `.github/workflows/publish.yml`, which builds the wheel and uploads it (a manual run of
-   the workflow uploads to TestPyPI instead).
+   the workflow uploads to TestPyPI instead). The same release gets the browser engine's
+   npm package attached, `chunkmirage-<npm version>.tgz`, packed from the tagged commit.
