@@ -510,7 +510,8 @@ its own, its dependency on the engine the one line that changes.
 
 A page of another project builds on the engine as the viewer does: it depends on the package
 `chunkmirage` (npm; the Python package's wheel holds none of `web/`), imports from it, and
-bundles it as the viewer is bundled: Vite, with the engine's plugins (`plugins: [engine()]`
+bundles it as the viewer is bundled: Vite 8 (a peer dependency, `^8.3.1`, as the plugins use
+its options), with the engine's plugins (`plugins: [engine()]`
 from `chunkmirage/vite`), which build the service worker and give the Pyodide workers the
 Python package's code, which they import as text from `python/` in the package. That is a
 copy of the modules of `src/` the browser runs (`web/engine/python.js` lists them), made
@@ -600,7 +601,8 @@ TypeScript, which the page's build compiles. What such a page gets, in the order
   is served beside the page by the Vite plugin in `web/engine/vite-ort.js` (`plugins:
   [ortRuntime()]` in the page's Vite config), from the installed package in development
   and copied into the build, so the page loads nothing from a CDN. The demos do not use it:
-  `onnxruntime-web` is an optional peer dependency of the engine, installed by a page that has
+  `onnxruntime-web` is an optional peer dependency of the engine (1.30.x: `vite-ort.js` names
+  files of that version's runtime, which ORT may rename in a minor release), installed by a page that has
   the stage and by nothing else (the demos' builds carry none of it), and a dev dependency,
   so the stage is typed with the rest and run in `npm test` through the WebAssembly backend,
   which runs in Node as in a browser without WebGPU, on two models of a hundred bytes

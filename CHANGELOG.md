@@ -23,7 +23,8 @@ and a release that breaks it says so here.
   `web/vite-ort.ts`). The package holds the Python it runs (`python/`, copied from `src/`
   when it is packed, and by the plugin in this repo), so a page needs no checkout of this
   repo. The pages, their build and the deployed site are as before; a test holds the viewer
-  to the package's exports, so it can move to a repo of its own.
+  to the package's exports, so it can move to a repo of its own. The package needs Vite 8
+  (`^8.3.1`), and onnxruntime-web 1.30 (`~1.30.0`) for an ONNX stage.
 - **Fixed:** the pages work in Vite's dev server (`vite` in `web/viewer`): it serves `sw.js`,
   built from `web/engine/src/sw.ts` at each request, where it had none, so the service worker
   never started and no page showed a view.
