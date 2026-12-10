@@ -64,7 +64,9 @@ def test_the_version_is_the_same_everywhere():
     import json
 
     npm = json.loads((root / "web" / "engine" / "package.json").read_text())["version"]
-    release, pre, n = re.fullmatch(r"(\d+\.\d+\.\d+)(?:(a|b|rc)(\d+))?", version).groups()
+    spelling = re.fullmatch(r"(\d+\.\d+\.\d+)(?:(a|b|rc)(\d+))?", version)
+    assert spelling, f"{version} has no npm spelling here: only X.Y.Z with aN, bN or rcN is mapped"
+    release, pre, n = spelling.groups()
     spelled = {"a": "alpha", "b": "beta", "rc": "rc"}
     expected = release + (f"-{spelled[pre]}.{n}" if pre else "")
     assert npm == expected, f"web/engine/package.json's version is {npm}, the package {version} ({expected} for npm)"
