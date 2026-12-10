@@ -9,7 +9,10 @@ chains of affines and sampled fields move; a slab whose chain has anything else 
 an inverse estimated numerically, coordinates read from a field) is resampled on the CPU.
 
 The functions here let one piece of code take either kind of array: ``array_module`` and
-``ndimage`` give the libraries for an array, ``host`` brings one back as numpy.
+``ndimage`` give the libraries for an array, ``host`` brings one back as numpy. A python op's
+``apply`` uses them too: ``to_device`` puts a block on the GPU this process computes on, a
+WebGPU array in the browser engine (``chunkmirage.webgpu``), so the same code runs in the
+page, on a server with CuPy and on the CPU.
 """
 
 from __future__ import annotations
@@ -93,6 +96,43 @@ def _on_device(a: Any) -> bool:
     return type(a).__module__.split(".")[0] == "cupy"
 
 
+def _on_webgpu(a: Any) -> bool:
+    return type(a).__module__ == "chunkmirage.webgpu"
+
+
+_NDIMAGE: dict[type, Any] = {}  # scipy.ndimage's calls for array types beside numpy's and CuPy's
+
+
+def register_ndimage(array_type: type, namespace: Any) -> None:
+    """``namespace`` is what ``ndimage`` gives for arrays of ``array_type``: the part of
+    ``scipy.ndimage`` a device has, with the same calls (``chunkmirage_contrib.webgpu``
+    registers the browser engine's WebGPU filters this way, so the core imports none)."""
+    _NDIMAGE[array_type] = namespace
+
+
+def to_device(a: Any) -> Any:
+    """``a`` as float32 on the GPU this process computes on, for ``ndimage`` and ``host``:
+    a WebGPU array in the browser engine, where the browser has WebGPU and JSPI; a CuPy
+    array on the device a server was given (``set_device``, ``serve --device``); else a
+    numpy array, on the CPU. Code written with these three calls runs on all of them.
+    float32 everywhere, the CPU too: an integer above 2**24 (a large label) loses precision."""
+    if _on_webgpu(a) or (_on_device(a) and a.dtype == np.float32):
+        return a
+    if sys.platform == "emscripten":
+        from chunkmirage import webgpu
+
+        if webgpu.available():
+            return webgpu.WebGPUArray.from_numpy(host(a))
+    elif _device is not None:
+        import cupy
+
+        # the server's device, current for the rest of this thread's work: the filters and
+        # arithmetic after this call run there too, not on device 0
+        cupy.cuda.Device(_device).use()
+        return cupy.asarray(a, dtype=cupy.float32)
+    return np.asarray(host(a), dtype=np.float32)
+
+
 def array_module(a: Any) -> ModuleType:
     """numpy for a numpy array (or anything else), CuPy for a CuPy one."""
     if _on_device(a):
@@ -102,8 +142,16 @@ def array_module(a: Any) -> ModuleType:
     return np
 
 
-def ndimage(xp: ModuleType) -> ModuleType:
-    """``scipy.ndimage``, or ``cupyx.scipy.ndimage`` for CuPy: the same calls."""
+def ndimage(xp: Any) -> Any:
+    """``scipy.ndimage`` for numpy, ``cupyx.scipy.ndimage`` for CuPy: the same calls, for an
+    array module or for an array. For another kind of array, the part of ``scipy.ndimage``
+    registered for its type (``register_ndimage``): a WebGPU array's filters."""
+    if not isinstance(xp, ModuleType):
+        if type(xp) in _NDIMAGE:
+            return _NDIMAGE[type(xp)]
+        if _on_webgpu(xp):
+            raise RuntimeError("no filters are registered for WebGPU arrays: import chunkmirage_contrib.webgpu")
+        xp = array_module(xp)
     if xp is np:
         import scipy.ndimage
 
@@ -114,5 +162,6 @@ def ndimage(xp: ModuleType) -> ModuleType:
 
 
 def host(a: Any) -> np.ndarray:
-    """``a`` as a numpy array, copied from the device if it is there."""
-    return a.get() if _on_device(a) else np.asarray(a)
+    """``a`` as a numpy array, copied from the device if it is there (a CuPy array, or a
+    WebGPU array, whose copy waits for the GPU)."""
+    return a.get() if _on_device(a) or _on_webgpu(a) else np.asarray(a)

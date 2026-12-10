@@ -99,7 +99,8 @@ describe shipped features as future work.
     * A CI job that diffs the page's chunks against Python's, so the engines cannot drift.
       (CI runs the engine headless already, with Playwright, on a page of its own: a
       `python` op's chunk, served by the service worker, against the same chunk without
-      the op, and an `apply` that waits for JavaScript with `run_sync`.) Whether the page's WebGPU shaders can also serve Python
+      the op, an `apply` that waits for JavaScript with `run_sync`, and the WebGPU filters
+      of `chunkmirage.gpu` against scipy, on SwiftShader, a WebGPU adapter in software.) Whether the page's WebGPU shaders can also serve Python
       (wgpu-py), as one implementation of the solver for both, is still to be measured
       against PyTorch.
 9. **Stages on the GPU.** Heavy work gains on a GPU (block matching, models, large
@@ -114,7 +115,11 @@ describe shipped features as future work.
     the overlap blend) is written the same way, and contrib's ops move over heaviest first
     (`register://` already solves on a GPU). (The resampler of `warp://` and `scene://` has
     moved: `serve --device`, see
-    [formats](concepts/formats.md#warp-sources-an-image-through-a-displacement-field).)
+    [formats](concepts/formats.md#warp-sources-an-image-through-a-displacement-field). In
+    the browser, a `python` op's `apply` can put its block on the GPU and filter it there
+    with `gpu.to_device` and `gpu.ndimage`; see
+    [ops](reference/ops.md#your-own-python-the-python-op). Only the separable filters have
+    shaders so far.)
 
 ## Untapped potential
 

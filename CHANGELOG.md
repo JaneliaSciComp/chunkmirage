@@ -13,6 +13,16 @@ and a release that breaks it says so here.
   Firefox 153, Safari 27), for a GPU's result to come back, while staying synchronous code.
   A worker still runs one message's Python at a time. The engine's tests run on Pyodide
   itself, a dev dependency at the version the workers load, in Node with JSPI.
+- **Added:** `chunkmirage.gpu.to_device`, and `gpu.ndimage` for an array, so a `python`
+  op's `apply` runs its filters on the GPU in the browser: `to_device` puts the block on the
+  GPU (WebGPU, where the browser has JSPI too), `gpu.ndimage(a)` gives WebGPU shaders with
+  `scipy.ndimage`'s calls and results (`correlate1d`, `gaussian_filter1d`,
+  `gaussian_filter`, `uniform_filter1d`, `uniform_filter`), and `gpu.host` brings the result
+  back. The same code uses CuPy on a server with `--device`, and numpy and scipy elsewhere.
+  `apply` may return the array on the GPU. Until `gpu.host`, a WebGPU array takes these
+  filters only, no arithmetic, and every device's array is float32. A worker whose GPU device
+  the browser loses opens a new one, or runs on the CPU. The shaders are checked against scipy
+  in headless Chromium on SwiftShader, a WebGPU adapter in software, so CI needs no GPU.
 - **Changed, for a page built on the engine:** `web/` is two npm workspaces, the engine
   (`web/engine`, the npm package `chunkmirage`) and the viewer built on it (`web/viewer`,
   `chunkcast`: the gallery, the demo pages, the code panel and its chat). A page imports

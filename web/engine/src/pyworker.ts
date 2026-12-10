@@ -6,6 +6,8 @@
 // path (chunkmirage.calls).
 /// <reference types="vite/client" />
 import { callPython, Turns, type PyCallable } from "./pycall.ts";  // with its extension: Node's runner (npm test) resolves no other
+import { module as webgpu } from "./webgpu.ts";
+import "./contrib/correlate.ts";  // registers the shaders of chunkmirage_contrib.webgpu
 import type { Answer, Plan, Printed, ToPyWorker } from "./types";
 
 export const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/";
@@ -25,6 +27,7 @@ from chunkmirage import fused
 from chunkmirage.core import ArrayInfo, Box
 from chunkmirage.ops import op_from_spec
 import chunkmirage_contrib.ops  # noqa: F401  registers the shipped ops
+import chunkmirage_contrib.webgpu  # noqa: F401  registers the WebGPU arrays' filters (gpu.ndimage)
 
 VIEWS = {}
 SOURCES = {}
@@ -208,6 +211,7 @@ async function load(packages: string[] = [], modules: Record<string, string> = {
     py.FS.mkdirTree(`/chunkmirage/${path.slice(0, path.lastIndexOf("/"))}`);
     py.FS.writeFile(`/chunkmirage/${path}`, text);
   }
+  py.registerJsModule("chunkmirage_webgpu", webgpu);  // the GPU for chunkmirage.webgpu's arrays
   py.runPython(`import sys; sys.path.insert(0, "/chunkmirage")\n${GLUE}\n${STEPS}`);
 }
 

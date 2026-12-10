@@ -732,7 +732,7 @@
           "const": "python"
         },
         "code": {
-          "default": "# Python run on each block of this view as it is fetched; edit it and the view updates.\n# Lines starting with these are read before it runs:\n#   #halo 2                 voxels of context apply needs on each side\n#   #output uint32 label    the dtype it returns, then image, label or mask (default: as given)\n#   #uicontrol float low slider(min=0, max=255, default=128)\n#                           a slider, as in Neuroglancer's shaders; apply gets its value\n# numpy is np; scipy and scikit-image can be imported.\ndef apply(block):\n    return block\n",
+          "default": "# Python run on each block of this view as it is fetched; edit it and the view updates.\n# Lines starting with these are read before it runs:\n#   #halo 2                 voxels of context apply needs on each side\n#   #output uint32 label    the dtype it returns, then image, label or mask (default: as given)\n#   #uicontrol float low slider(min=0, max=255, default=128)\n#                           a slider, as in Neuroglancer's shaders; apply gets its value\n# numpy is np; scipy and scikit-image can be imported. On the GPU: from chunkmirage import gpu,\n# then a = gpu.to_device(block) and gpu.ndimage(a).gaussian_filter(a, 2) (CPU where there is none);\n# until gpu.host(a), only gpu.ndimage's filters, no arithmetic. The array is float32.\ndef apply(block):\n    return block\n",
           "description": "Python defining apply(block, ...), with #halo, #output and #uicontrol lines.",
           "format": "python",
           "type": "string"

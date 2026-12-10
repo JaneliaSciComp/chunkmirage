@@ -158,6 +158,32 @@ server's user, with its files, so `chunkmirage serve` refuses specs with `python
 ([CLI](cli.md#serve)). Pipelines built in your own process (`Pipeline`, `--op`) run it
 regardless.
 
+**On the GPU.** `chunkmirage.gpu` gives `apply` the same three calls wherever it runs:
+
+```python
+from chunkmirage import gpu
+
+def apply(block, sigma=2.0):
+    a = gpu.to_device(block)                       # float32, on the GPU if there is one
+    a = gpu.ndimage(a).gaussian_filter(a, sigma)   # scipy.ndimage's call, on that GPU
+    return gpu.host(a)                             # back as numpy (returning a is the same)
+```
+
+In the browser engine, where the browser has WebGPU and JSPI, `to_device` copies the block to
+the GPU once, each filter is a WebGPU shader that leaves its result there, and `host` waits
+for the GPU and copies the result back once. The filters there are the separable ones of
+`scipy.ndimage`: `correlate1d`, `gaussian_filter1d` and `gaussian_filter` (order 0), and
+`uniform_filter1d` and `uniform_filter`, with scipy's arguments and edge modes, agreeing with
+scipy to within float32 rounding. Between `to_device` and `host`, a WebGPU array takes those
+filters and nothing else: no arithmetic (`a - b`), no numpy call, no other filter. Bring it
+back with `gpu.host` first, then use numpy and scipy. Numpy and CuPy arrays take all of it,
+so such code fails only in a browser with WebGPU: try it there. On a server started with
+`--device`, the array is CuPy's on that device and `gpu.ndimage` is `cupyx.scipy.ndimage`.
+Elsewhere it is a numpy array and `scipy.ndimage`, so the same code runs on the CPU.
+
+`to_device` gives float32 everywhere, the CPU too: an integer above 2^24 (16,777,216), a
+large label for one, loses precision there. Keep such arrays off the GPU.
+
 **As a plugin.** `chunkmirage.ops.python_op(name, code)` makes an op class of the same code
 whose sliders are its parameters (pydantic fields, with their bounds), for the
 `chunkmirage.ops` entry point; the code boxes' "copy as plugin" gives such a module.
