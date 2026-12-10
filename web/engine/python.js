@@ -53,12 +53,16 @@ export function copyOne(path) {
   renameSync(part, to);
 }
 
-/** python/ made afresh from src/: every file the workers run, and nothing else.
- * @returns {number} the files copied */
+/** python/ as src/ has it: every file the workers run, and nothing else (a copy whose file
+ * is gone from src/, or no longer run, is removed). python/ is updated in place, not made
+ * afresh, so two dev servers or builds started together can both run this.
+ * @returns {number} the files the workers run */
 export function copyPython() {
   if (!inRepo()) throw new Error(`chunkmirage's Python is not at ${SOURCE}: copy it from the repo`);
-  rmSync(PYTHON, { recursive: true, force: true });
   const paths = walk(SOURCE).map((f) => relative(SOURCE, f).split(sep).join("/")).filter(wanted);
+  const run = new Set(paths);
+  const copies = existsSync(PYTHON) ? walk(PYTHON).map((f) => relative(PYTHON, f).split(sep).join("/")) : [];
+  for (const path of copies) if (!run.has(path) && !path.endsWith(".part")) rmSync(join(PYTHON, path), { force: true });
   for (const path of paths) copyOne(path);
   return paths.length;
 }
