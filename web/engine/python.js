@@ -9,7 +9,7 @@
 //
 //   node python.js    copy src/ into python/ (what prepack runs)
 /// <reference types="node" />
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -39,13 +39,18 @@ function walk(dir) {
 }
 
 /** Copy one file of src/ (`path` relative to it, with "/") into python/, or remove its copy
- * once it is gone.
+ * once it is gone. A copy is written only when it differs, and under another name first,
+ * then renamed into place, so a second dev server or build copying at the same time never
+ * reads a file half written, nor finds it missing.
  * @param {string} path */
 export function copyOne(path) {
-  const to = join(PYTHON, path);
-  if (!existsSync(join(SOURCE, path))) { rmSync(to, { force: true }); return; }
+  const from = join(SOURCE, path), to = join(PYTHON, path);
+  if (!existsSync(from)) { rmSync(to, { force: true }); return; }
+  if (existsSync(to) && readFileSync(to).equals(readFileSync(from))) return;
   mkdirSync(dirname(to), { recursive: true });
-  copyFileSync(join(SOURCE, path), to);
+  const part = `${to}.${process.pid}.part`;
+  copyFileSync(from, part);
+  renameSync(part, to);
 }
 
 /** python/ made afresh from src/: every file the workers run, and nothing else.
