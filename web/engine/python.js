@@ -9,7 +9,7 @@
 //
 //   node python.js    copy src/ into python/ (what prepack runs)
 /// <reference types="node" />
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -39,21 +39,30 @@ function walk(dir) {
 }
 
 /** Copy one file of src/ (`path` relative to it, with "/") into python/, or remove its copy
- * once it is gone.
+ * once it is gone. A copy is written only when it differs, and under another name first,
+ * then renamed into place, so a second dev server or build copying at the same time never
+ * reads a file half written, nor finds it missing.
  * @param {string} path */
 export function copyOne(path) {
-  const to = join(PYTHON, path);
-  if (!existsSync(join(SOURCE, path))) { rmSync(to, { force: true }); return; }
+  const from = join(SOURCE, path), to = join(PYTHON, path);
+  if (!existsSync(from)) { rmSync(to, { force: true }); return; }
+  if (existsSync(to) && readFileSync(to).equals(readFileSync(from))) return;
   mkdirSync(dirname(to), { recursive: true });
-  copyFileSync(join(SOURCE, path), to);
+  const part = `${to}.${process.pid}.part`;
+  copyFileSync(from, part);
+  renameSync(part, to);
 }
 
-/** python/ made afresh from src/: every file the workers run, and nothing else.
- * @returns {number} the files copied */
+/** python/ as src/ has it: every file the workers run, and nothing else (a copy whose file
+ * is gone from src/, or no longer run, is removed). python/ is updated in place, not made
+ * afresh, so two dev servers or builds started together can both run this.
+ * @returns {number} the files the workers run */
 export function copyPython() {
   if (!inRepo()) throw new Error(`chunkmirage's Python is not at ${SOURCE}: copy it from the repo`);
-  rmSync(PYTHON, { recursive: true, force: true });
   const paths = walk(SOURCE).map((f) => relative(SOURCE, f).split(sep).join("/")).filter(wanted);
+  const run = new Set(paths);
+  const copies = existsSync(PYTHON) ? walk(PYTHON).map((f) => relative(PYTHON, f).split(sep).join("/")) : [];
+  for (const path of copies) if (!run.has(path) && !path.endsWith(".part")) rmSync(join(PYTHON, path), { force: true });
   for (const path of paths) copyOne(path);
   return paths.length;
 }
