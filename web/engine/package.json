@@ -30,7 +30,7 @@
     "python": "node python.js",
     "prepack": "node python.js",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
-    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "test": "node --experimental-strip-types --experimental-wasm-jspi --no-warnings --test test/*.test.ts",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
@@ -51,6 +51,7 @@
     "@webgpu/types": "0.1.74",
     "json-schema-to-typescript": "16.0.0",
     "onnxruntime-web": "1.30.0",
+    "pyodide": "0.28.3",
     "typescript": "7.0.2",
     "vite": "8.3.1"
   }

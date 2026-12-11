@@ -5,6 +5,7 @@
 // writes its own Python beside the package's (Engine.start's `modules`) and calls it by module
 // path (chunkmirage.calls).
 /// <reference types="vite/client" />
+import { callPython, Turns, type PyCallable } from "./pycall.ts";  // with its extension: Node's runner (npm test) resolves no other
 import type { Answer, Plan, Printed, ToPyWorker } from "./types";
 
 export const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/";
@@ -191,6 +192,9 @@ const ctx = self as unknown as DedicatedWorkerGlobalScope;
 let py: any = null;
 let loaded: Promise<void> | null = null;
 let computing: Omit<Printed, "print"> | null = null;  // the chunk being computed, for what it prints
+const turns = new Turns();  // one message's Python at a time, a call waiting in run_sync included (pycall.ts)
+/** One of the glue's functions, to call with callPython. */
+const glue = (name: string) => py.globals.get(name) as PyCallable;
 
 async function load(packages: string[] = [], modules: Record<string, string> = {}) {
   const mod = await import(/* @vite-ignore */ `${PYODIDE}pyodide.mjs`);
@@ -229,10 +233,13 @@ async function plan(views: Extract<ToPyWorker, { type: "plan" }>["views"], packa
 async function step(m: Extract<ToPyWorker, { type: "call" }>): Promise<{ value: unknown; transfer: ArrayBuffer[] }> {
   if (!py) await (loaded ??= load());
   const arrays = (m.arrays ?? []).map((b) => new Uint8Array(b));
-  const out = await withPackages(() => py.globals.get("call")(m.fn, m.args, arrays));
-  if (typeof out === "string") return { value: JSON.parse(out), transfer: [] };
-  const js = out.toJs() as Uint8Array | [string, Uint8Array[]];
-  out.destroy();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const js = await withPackages(async (): Promise<string | Uint8Array | [string, Uint8Array[]]> => {
+    const out = await callPython<any>(glue("call"), [m.fn, m.args, arrays]);
+    if (typeof out === "string") return out;
+    try { return out.toJs(); } finally { out.destroy(); }
+  });
+  if (typeof js === "string") return { value: JSON.parse(js), transfer: [] };
   const buffer = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
   if (js instanceof Uint8Array) { const body = buffer(js); return { value: body, transfer: [body] }; }
   const bodies = js[1].map(buffer);
@@ -249,9 +256,9 @@ const loading = new Map<string, Promise<void>>();
 
 /** `call()`, again after loading what it failed to import: a package not loaded yet, or one
  * imported while it was still being installed (whose half-imported modules are dropped). */
-async function withPackages<T>(call: () => T): Promise<T> {
+async function withPackages<T>(call: () => T | Promise<T>): Promise<T> {
   for (let tries = 0; ; tries++) {
-    try { return call(); } catch (e) {
+    try { return await call(); } catch (e) {
       const text = String((e as Error)?.message ?? "");
       const name = (/No module named '(\w+)/.exec(text) ?? /`(\w+)` install you are using seems to be broken/.exec(text))?.[1];
       const pkg = name && provider(name);
@@ -303,29 +310,34 @@ async function encodeNode(raw: Uint8Array, size: number, bits: number): Promise<
  * padded to `mesh.size` bytes). */
 async function compute(m: Extract<ToPyWorker, { type: "compute" }>): Promise<ArrayBuffer> {
   const mesh = m.mesh ? JSON.stringify({ ...m.mesh, size: undefined, bits: undefined }) : undefined;  // the encoding's, not Python's
-  computing = { view: m.view, level: m.level, at: m.outLo };
-  let bytes;
-  try {
-    bytes = await withPackages(() => py.globals.get("compute")(m.view, m.level, m.data ? new Uint8Array(m.data) : undefined, m.readShape, m.inLo, m.inHi, m.outLo, m.outHi, m.full, m.voxel, m.origin, mesh, m.unit ?? ""));
-  } finally { computing = null; }
-  const out = bytes.toJs() as Uint8Array;
-  bytes.destroy();
+  const out = await turns.run(async () => {
+    computing = { view: m.view, level: m.level, at: m.outLo };  // set in the turn: what this chunk's Python prints
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const bytes = await withPackages(() => callPython<any>(glue("compute"), [m.view, m.level, m.data ? new Uint8Array(m.data) : undefined, m.readShape, m.inLo, m.inHi, m.outLo, m.outHi, m.full, m.voxel, m.origin, mesh, m.unit ?? ""]));
+      try { return bytes.toJs() as Uint8Array; } finally { bytes.destroy(); }
+    } finally { computing = null; }
+  });
   if (m.mesh?.mode === "node") return encodeNode(out, m.mesh.size!, m.mesh.bits!);
   return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;
 }
 
 ctx.onmessage = async ({ data: m }: MessageEvent<ToPyWorker>) => {
   try {
-    if (m.type === "describe") { if (!py) await (loaded ??= load()); ctx.postMessage({ reqId: m.reqId, value: JSON.parse(py.globals.get("describe")(m.source)) } satisfies Answer); }
-    else if (m.type === "plan") ctx.postMessage({ reqId: m.reqId, value: await plan(m.views, m.packages, m.modules) } satisfies Answer);
+    if (m.type === "describe") {
+      const value = await turns.run(async () => { if (!py) await (loaded ??= load()); return JSON.parse(py.globals.get("describe")(m.source)); });
+      ctx.postMessage({ reqId: m.reqId, value } satisfies Answer);
+    }
+    else if (m.type === "plan") ctx.postMessage({ reqId: m.reqId, value: await turns.run(() => plan(m.views, m.packages, m.modules)) } satisfies Answer);
     else if (m.type === "octree") {
-      const out = await withPackages(() => py.globals.get("octree")(new Uint8Array(m.band), m.shape, JSON.stringify(m.mesh), m.chunk, m.unit));
-      const bytes = out.toJs() as Uint8Array;
-      out.destroy();
+      const bytes = await turns.run(() => withPackages(() => {
+        const out = py.globals.get("octree")(new Uint8Array(m.band), m.shape, JSON.stringify(m.mesh), m.chunk, m.unit);
+        try { return out.toJs() as Uint8Array; } finally { out.destroy(); }
+      }));
       const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       ctx.postMessage({ reqId: m.reqId, value: body } satisfies Answer, [body]);
     }
-    else if (m.type === "call") { const { value, transfer } = await step(m); ctx.postMessage({ reqId: m.reqId, value } satisfies Answer, transfer); }
+    else if (m.type === "call") { const { value, transfer } = await turns.run(() => step(m)); ctx.postMessage({ reqId: m.reqId, value } satisfies Answer, transfer); }
     else if (m.type === "compute") { const body = await compute(m); ctx.postMessage({ reqId: m.reqId, value: body } satisfies Answer, [body]); }
   } catch (e) {
     // Pyodide's file-system errors are objects without a message: say what they are
