@@ -936,7 +936,11 @@ with CORS for a public bucket; `gs://` through the Cloud Storage JSON API
 (`storage.googleapis.com/storage/v1/b/<bucket>/o/<object>?alt=media`, the object's name
 encoded as one piece), because the bucket's own URL answers a page with no CORS headers
 unless its owner set them, and most have not. The service worker's store cache sees the
-API's URLs, and tells metadata from chunks by the decoded name.
+API's URLs, and tells metadata from chunks by the decoded name. A 403 is read as a 404 is,
+"not there": S3 answers 403 for a key that does not exist in a bucket whose objects are
+public and whose listing is not, so opening tries the other zarr version and a missing
+chunk is the fill value. A store that is forbidden altogether still fails when it is
+opened, and the error names the 403.
 
 ### Your own schemes (sources from other packages)
 

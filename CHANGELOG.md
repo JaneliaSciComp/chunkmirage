@@ -8,6 +8,11 @@ and a release that breaks it says so here.
 
 ### Browser engine
 
+- **Fixed:** a store that answers 403 for a key that does not exist (S3, for a bucket whose
+  objects are public and whose listing is not) opens and reads: a 403 is read as a 404 is,
+  so a zarr v2 store is found after its `zarr.json` is refused and a missing chunk or block
+  is the fill value, where opening failed with "Unexpected response status 403". A store
+  forbidden altogether still fails at opening, with the 403 named.
 - **Added:** a `python` op's `apply`, and a page's own Python, can wait for a JavaScript
   promise with `pyodide.ffi.run_sync` where the browser has JSPI (Chrome and Edge 137,
   Firefox 153, Safari 27), for a GPU's result to come back, while staying synchronous code.

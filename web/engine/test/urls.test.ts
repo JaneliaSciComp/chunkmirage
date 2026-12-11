@@ -4,7 +4,7 @@
 // Run by `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchUrl, isMetadata } from "../src/urls.ts";
+import { absent, fetchUrl, isMetadata } from "../src/urls.ts";
 
 test("gs:// is fetched through the JSON API, the object's whole name one encoded segment", () => {
   assert.equal(fetchUrl("gs://flyem-male-cns/em/em-clahe-jpeg/info"),
@@ -38,4 +38,9 @@ test("metadata is told from chunks by the file's name, decoded", () => {
   for (const u of ["https://h/vol.zarr/s0/0/0/0", "https://h/vol/8x8x8/0a.shard", fetchUrl("gs://b/em/x/8x8x8/0a.shard"), "https://h/info/0.0.0", "https://h/x/%E0%A4%A"]) {
     assert.ok(!isMetadata(new URL(u)), u);
   }
+});
+
+test("a 403 says not there, as a 404 does: S3's answer for a missing key of a public bucket it will not list", () => {
+  for (const status of [404, 403]) assert.ok(absent({ status }), String(status));
+  for (const status of [200, 206, 401, 429, 500]) assert.ok(!absent({ status }), String(status));
 });
