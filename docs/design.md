@@ -483,6 +483,20 @@ much of what was read came from the cache. Fed the same affine and
   stays with its chunk. Pyodide 0.28 marks `callPromising` experimental:
   `web/engine/test/pycall.test.ts` runs it on the Pyodide the workers load, in Node with
   `--experimental-wasm-jspi`.
+* A worker's Python has arrays on the GPU (`chunkmirage.webgpu`), under the calls a server's
+  CuPy has (`chunkmirage.gpu`: `to_device`, `ndimage`, `host`), so one `apply` runs on
+  WebGPU in the page, on CuPy on a server and on numpy elsewhere. An array is a number and a
+  shape in Python; the worker's JavaScript (`web/engine/src/webgpu.ts`, the Pyodide module
+  `chunkmirage_webgpu`) holds its buffer and the worker's one device. A filter queues its
+  shader and returns at once, so the calls between `to_device` and `host` run without a
+  wait; only `host` waits (`run_sync`), so WebGPU is used only with JSPI. Each call writes a
+  new buffer, freed when Python drops its array, as copying the array back around every
+  call would cost more than most filters gain: in a measurement on an Apple GPU, the copy to
+  the GPU was the largest part of a Gaussian of sigma 16 on a 128³ chunk with its halo. The
+  arrays are float32, as the shaders are. The core holds only the arrays and the copies;
+  the filters are contrib's (`chunkmirage_contrib.webgpu` and
+  `web/engine/src/contrib/correlate.ts`, one 1-D correlation along an axis with scipy's
+  edge modes), registered with `gpu.register_ndimage`.
 * The page's engine (`engine.ts`) is shared by the Neuroglancer page and a map page, and
   serves each view as OME-Zarr and as GeoZarr (and a view read as stored from a precomputed
   volume as precomputed, its stored levels passed to Neuroglancer untouched, decoded by it

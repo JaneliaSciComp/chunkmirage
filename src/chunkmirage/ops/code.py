@@ -12,6 +12,7 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from chunkmirage import gpu
 from chunkmirage.core import ArrayInfo
 from chunkmirage.ops.base import Op, register
 
@@ -24,7 +25,9 @@ TEMPLATE = '''\
 #   #output uint32 label    the dtype it returns, then image, label or mask (default: as given)
 #   #uicontrol float low slider(min=0, max=255, default=128)
 #                           a slider, as in Neuroglancer's shaders; apply gets its value
-# numpy is np; scipy and scikit-image can be imported.
+# numpy is np; scipy and scikit-image can be imported. On the GPU: from chunkmirage import gpu,
+# then a = gpu.to_device(block) and gpu.ndimage(a).gaussian_filter(a, 2) (CPU where there is none);
+# until gpu.host(a), only gpu.ndimage's filters, no arithmetic. The array is float32.
 def apply(block):
     return block
 '''
@@ -239,7 +242,8 @@ class _Coded(Op):
     def apply_at(self, block: np.ndarray, box) -> np.ndarray:
         fn, wants_box = _compiled(self._code())
         out = fn(block, **self._values(), **({"box": box} if wants_box else {}))
-        return np.asarray(out).astype(self.output_dtype(block.dtype), copy=False)
+        # an array apply left on the GPU (gpu.to_device) comes back here, as gpu.host would bring it
+        return np.asarray(gpu.host(out)).astype(self.output_dtype(block.dtype), copy=False)
 
 
 @register

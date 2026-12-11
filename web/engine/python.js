@@ -18,7 +18,7 @@ export const SOURCE = fileURLToPath(new URL("../../src", import.meta.url));
 /** Where the workers read the Python from. */
 export const PYTHON = fileURLToPath(new URL("./python", import.meta.url));
 
-const MODULES = ["core", "fused", "cache", "demand", "meshes", "calls"].map((m) => `chunkmirage/${m}.py`);
+const MODULES = ["core", "fused", "cache", "demand", "meshes", "calls", "gpu", "webgpu"].map((m) => `chunkmirage/${m}.py`);
 
 /** Whether `path` (relative to src/, with "/") is one the workers run.
  * @param {string} path */

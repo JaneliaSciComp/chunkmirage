@@ -1,5 +1,6 @@
 """warp:// sources: an image twisted by a procedural swirl, and the swirl itself as a layer."""
 
+import importlib.util
 from urllib.parse import quote
 
 import numpy as np
@@ -404,5 +405,9 @@ def test_the_gpu_takes_chains_of_affines_and_sampled_fields_only():
     assert _on_gpu(open_source(f"warp://{IMG}?field={p1}&affine=1,0,0,0.5,0,1,0,0,0,0,1,0").levels[0].mapping)
     assert _on_gpu(open_source(f"warp://{IMG}?affine=1,0,0,0.5,0,1,0,0,0,0,1,0").levels[0].mapping)
     assert not _on_gpu(open_source(f"warp://{IMG}?field=swirl&angle=40").levels[0].mapping)
-    gpu.set_device("auto")  # no CuPy, or no GPU: the CPU
-    assert gpu.device() is None
+    if importlib.util.find_spec("cupy") is None:  # with CuPy and a GPU, auto picks the GPU
+        try:
+            gpu.set_device("auto")  # no CuPy: the CPU
+            assert gpu.device() is None
+        finally:
+            gpu.set_device("cpu")
