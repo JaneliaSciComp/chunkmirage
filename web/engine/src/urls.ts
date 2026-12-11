@@ -39,6 +39,14 @@ export async function fetchRetry(url: string, init: RequestInit = {}, tries = 5)
   }
 }
 
+/** Whether an answer says the object is not there: 404, or 403, which S3 answers for a key
+ * that does not exist in a bucket whose objects are public and whose listing is not (as it
+ * will not say which keys exist). A store that is forbidden altogether still fails when it
+ * is opened, as none of its metadata is there. */
+export function absent(r: { status: number }): boolean {
+  return r.status === 404 || r.status === 403;
+}
+
 const METADATA = new Set([".zattrs", ".zarray", ".zgroup", ".zmetadata", "zarr.json", "attributes.json", "info"]);
 
 /** Whether `url` is a store's metadata (zarr's, N5's, a precomputed volume's info) rather

@@ -39,8 +39,16 @@ export interface Image {
  * reads it from (urls.ts): the store joins key to base as a path, gs://b/x + /.zattrs →
  * gs://b/x/.zattrs, and that is turned into the JSON API's one-segment form on the way out. */
 export function fetchStore(url: string): zarr.FetchStore {
-  return new zarr.FetchStore(url, { fetch: (req) => fetch(fetchUrl(req.url), { method: req.method, headers: req.headers, signal: req.signal }) });
+  return new zarr.FetchStore(url, { fetch: async (req) => {
+    const r = await fetch(fetchUrl(req.url), { method: req.method, headers: req.headers, signal: req.signal });
+    if (r.status !== 403) return r;
+    refused.last = req.url;  // not there, to zarrita (urls.ts absent): the other zarr version is tried, a chunk is fill
+    return new Response(null, { status: 404 });
+  } });
 }
+
+/** The last URL a store answered 403 for, read as not there: named when nothing opens. */
+export const refused: { last: string | null } = { last: null };
 
 /** Multiscale metadata of the image at `url`, and its levels' arrays, each placed as
  * worldarray places it (placement.ts). */

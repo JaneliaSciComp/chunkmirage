@@ -4,11 +4,11 @@
 // (placement.ts), and the stack://, flip:// and select wrappers. Each is a pyramid of three-axis levels (z, y, x, or
 // an xarray array's own, such as time, lat, lon), with channels only for a stack; reads go
 // through the service worker's store cache like every other fetch on the page.
-import { asReals, fetchStore, image, openImage, prod, RegionReader, TYPED, zarr, type Image, type Numbers, type Settable, type TypedCtor } from "./ome";
+import { asReals, fetchStore, image, refused, openImage, prod, RegionReader, TYPED, zarr, type Image, type Numbers, type Settable, type TypedCtor } from "./ome";
 import { multiscalesOf, placement, placeN5, placePrecomputed, placeZarr, type Attrs } from "./placement";
 import { chunkName, compressedMorton, compressedSegmentation, Shards, type Fetch, type PrecomputedInfo } from "./precomputed";
 import { chunkSizesSource } from "./contrib/chunksizes";
-import { fetchRetry, fetchUrl } from "./urls";
+import { absent, fetchRetry, fetchUrl } from "./urls";
 import type { StoredScale, ViewAxis } from "./types";
 
 export interface SourceLevel { shape: number[]; voxel: number[]; origin: number[]; chunks: number[]; stored?: StoredScale }
@@ -51,12 +51,17 @@ export async function openSource(url: string, select: Record<string, number> = {
   if (url.startsWith("chunksizes://")) return chunkSizesSource(url, (u) => openSource(u, select), bytesAt);
   if (url.startsWith("precomputed://")) return precomputed(url.slice("precomputed://".length));
   if (/\.tiff?$/i.test(url.split("?")[0])) return geotiffSource(url);
+  refused.last = null;
   try {
     return imageSource(url, await openImage(url), select);
   } catch (zarrError) {
     try { return await arraySource(url, select); } catch { /* not one either */ }
     try { return await n5Source(url); } catch { /* nor this */ }
-    try { return await precomputed(url); } catch { throw zarrError; }
+    try { return await precomputed(url); } catch {
+      // a 403 is read as "not there" (urls.ts absent): say so where that left nothing to open
+      if (refused.last && zarrError instanceof Error) zarrError.message += ` (${refused.last} answered 403, read as not there: is the store public?)`;
+      throw zarrError;
+    }
   }
 }
 
@@ -221,11 +226,11 @@ async function n5Source(url: string): Promise<Source> {
 }
 
 /** One N5 block, z, y, x: its header (big endian: mode, axes, its size x first), then the
- * data, big endian too. A missing block is zeros. */
+ * data, big endian too. A missing block (404, or S3's 403) is zeros. */
 async function n5Block(url: string, dtype: string, gzip: boolean, block: number[]): Promise<{ data: Numbers; shape: number[] }> {
   const T = TYPED[dtype] ?? Float32Array;
   const r = await fetch(fetchUrl(url));
-  if (r.status === 404) return { data: new T(prod(block)), shape: block };
+  if (absent(r)) return { data: new T(prod(block)), shape: block };
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const buf = new DataView(await r.arrayBuffer());
   const mode = buf.getUint16(0), n = buf.getUint16(2);
@@ -363,11 +368,11 @@ async function precomputedSource(url: string): Promise<Source> {
   };
 }
 
-/** Bytes [start, end) of `url`, or all of it; null if it is not there. A server that
+/** Bytes [start, end) of `url`, or all of it; null if it is not there (404, or S3's 403). A server that
  * ignores the range sends all of it, and the range is cut from that. */
 const bytesAt: Fetch = async (url, range) => {
   const r = await fetchRetry(fetchUrl(url), range ? { headers: { range: `bytes=${range[0]}-${range[1] - 1}` } } : {});
-  if (r.status === 404) return null;
+  if (absent(r)) return null;
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const buf = await r.arrayBuffer();
   return range && r.status === 200 ? buf.slice(range[0], range[1]) : buf;
