@@ -90,5 +90,5 @@ Prints the JSON Schema of what chunkmirage exchanges: `PipelineSpec`, each regis
 parameters (tagged with its `op` name, and their union `OpSpec`), `RegisterParams`, the
 query of a [`register://`](../concepts/formats.md#register-sources-deformable-registration-on-a-gpu)
 URL, and `StitchParams`, a [`stitch://`](../concepts/formats.md#stitch-sources-tiles-stitched-by-interest-points-and-ransac) one's. `--out FILE` writes it instead. The browser engine (`web/`) generates its TypeScript
-types and form defaults from the copy in `web/src/generated/`, so the two engines share one
+types and form defaults from the copy in `web/engine/src/generated/`, so the two engines share one
 definition; `tests/test_schema.py` keeps that copy current, and CI checks the generated types.

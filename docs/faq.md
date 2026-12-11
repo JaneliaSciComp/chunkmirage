@@ -146,6 +146,6 @@ browser's user agent and the IP address, which it turns into a country and does 
 The query string and hash are never sent: the pages send the count themselves rather than
 load GoatCounter's script, which would send the query string, where `register.html` keeps
 the addresses of the images you register (`pipeline.html` keeps your own Python in the
-hash). Only the live site counts: not a local build, `web/serve.py`, your own
-`chunkmirage serve`, or an automated browser. The code is `web/src/count.ts` and
+hash). Only the live site counts: not a local build, `web/viewer/serve.py`, your own
+`chunkmirage serve`, or an automated browser. The code is `web/viewer/src/count.ts` and
 `docs/javascripts/count.js`.

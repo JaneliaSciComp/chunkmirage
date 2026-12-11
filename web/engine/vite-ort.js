@@ -5,8 +5,10 @@
 // into the build under the same prefix, so a deployed page carries the version npm
 // installed and loads nothing from a CDN. A page registers it in its Vite config:
 //
-//   import { ortRuntime } from "<chunkmirage>/web/vite-ort";
-//   export default defineConfig({ plugins: [ortRuntime()] });
+//   import { ortRuntime } from "chunkmirage/vite";
+//   export default defineConfig({ plugins: [engine(), ortRuntime()] });
+//
+// JavaScript, not TypeScript: Node loads a Vite config's plugins as they are (vite.d.ts types them).
 //
 // Only the asyncify build is needed: it is the one the webgpu bundle names, and it runs
 // the WASM provider too.
@@ -14,13 +16,15 @@
 import { copyFileSync, createReadStream, existsSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join, resolve } from "node:path";
-import type { Plugin } from "vite";
 
 const RUNTIME_FILES = ["ort-wasm-simd-threaded.asyncify.wasm", "ort-wasm-simd-threaded.asyncify.mjs"];
-const MIME: Record<string, string> = { ".wasm": "application/wasm", ".mjs": "text/javascript; charset=utf-8" };
+/** @type {Record<string, string>} */
+const MIME = { ".wasm": "application/wasm", ".mjs": "text/javascript; charset=utf-8" };
 
-/** The plugin; `prefix` is the directory beside the page the runtime is served under. */
-export function ortRuntime(prefix = "ort"): Plugin {
+/** The plugin; `prefix` is the directory beside the page the runtime is served under.
+ * @param {string} [prefix]
+ * @returns {import("vite").Plugin} */
+export function ortRuntime(prefix = "ort") {
   let dist = "", outDir = "dist";
   return {
     name: "chunkmirage:ort-runtime",

@@ -2,7 +2,7 @@
 // so a volume opened in the browser lands where the server puts it: one entry per axis, C
 // order, the origin voxel 0's centre. The documents are the format's own (a zarr array's
 // attributes and its parent group's, N5 attributes.json); nothing here fetches, so
-// web/test/metadata.test.ts runs it on worldarray's fixture of metadata layouts.
+// web/engine/test/metadata.test.ts runs it on worldarray's fixture of metadata layouts.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Attrs = Record<string, any>;

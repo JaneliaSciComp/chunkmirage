@@ -8,18 +8,12 @@
 import type { Answer, Plan, Printed, ToPyWorker } from "./types";
 
 export const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/";
-// chunkmirage's Python, as text, for Pyodide: the engine's modules that compute (not its
-// server or its readers, which Pyodide has nothing for), and all of chunkmirage_contrib, the
-// ops and computed sources, so a module added there is picked up here. The two packages'
-// __init__s are stubs: the real ones import the server and tensorstore.
-const PY = import.meta.glob([
-  "../../src/chunkmirage/{core,fused,cache,demand,meshes,calls}.py",
-  "../../src/chunkmirage/ops/*.py",
-  "../../src/chunkmirage/sources/base.py",
-  "../../src/chunkmirage_contrib/**/*.py",
-], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+// chunkmirage's Python, as text, for Pyodide: python/ beside this package, which python.js
+// copies from the Python package's src/ (the files it lists, and why) for a build and for
+// npm. The two packages' __init__s are stubs: the real ones import the server and tensorstore.
+const PY = import.meta.glob("../python/**/*.py", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const FILES: Record<string, string> = {
-  ...Object.fromEntries(Object.entries(PY).map(([path, text]) => [path.slice(path.indexOf("/src/") + "/src/".length), text])),
+  ...Object.fromEntries(Object.entries(PY).map(([path, text]) => [path.slice("../python/".length), text])),
   "chunkmirage/__init__.py": '"""chunkmirage\'s engine, for the browser."""\n',
   "chunkmirage/sources/__init__.py": '"""The sources the browser computes itself."""\n',
 };

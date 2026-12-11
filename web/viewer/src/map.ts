@@ -12,7 +12,7 @@ import WebGLTileLayer from "ol/layer/WebGLTile";
 import { Projection, addProjection } from "ol/proj";
 import GeoZarr from "ol/source/GeoZarr";
 import { CARDS, type MapCard, type MapControl } from "./cards";
-import { Engine } from "./engine";
+import { Engine } from "chunkmirage";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const engine = new Engine(showCounts);

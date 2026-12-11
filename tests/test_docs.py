@@ -60,3 +60,13 @@ def test_the_version_is_the_same_everywhere():
     assert chunkmirage.__version__ == version
     first = re.search(r"^## (?!Unreleased)(\S+)", (root / "CHANGELOG.md").read_text(), re.M).group(1)
     assert first == version, f"CHANGELOG.md's latest entry is {first}, the package {version}"
+    # the browser engine's npm package, in npm's spelling of the version (0.1.0a7 is 0.1.0-alpha.7)
+    import json
+
+    npm = json.loads((root / "web" / "engine" / "package.json").read_text())["version"]
+    spelling = re.fullmatch(r"(\d+\.\d+\.\d+)(?:(a|b|rc)(\d+))?", version)
+    assert spelling, f"{version} has no npm spelling here: only X.Y.Z with aN, bN or rcN is mapped"
+    release, pre, n = spelling.groups()
+    spelled = {"a": "alpha", "b": "beta", "rc": "rc"}
+    expected = release + (f"-{spelled[pre]}.{n}" if pre else "")
+    assert npm == expected, f"web/engine/package.json's version is {npm}, the package {version} ({expected} for npm)"

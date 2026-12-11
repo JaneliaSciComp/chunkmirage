@@ -26,7 +26,7 @@ jobs:
       - run: uv sync --extra all --extra cpu --group dev --upgrade-package worldarray
       - run: uv run python -c "import worldarray; print('worldarray', worldarray.__version__)"
       - run: uv run pytest -q
-  web:  # the browser engine: its types follow chunkmirage's schema (tests/test_schema.py keeps that current)
+  web:  # the browser engine (web/engine) and the viewer on it (web/viewer): the engine's types follow chunkmirage's schema (tests/test_schema.py keeps that current)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     defaults:
@@ -40,5 +40,5 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
-      - run: npm run gen && git diff --exit-code src/generated
+      - run: npm run gen && git diff --exit-code engine/src/generated
       - run: npm run check

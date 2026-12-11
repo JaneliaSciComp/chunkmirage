@@ -3,7 +3,7 @@
 // Pyodide workers running chunkmirage's own ops, and a Neuroglancer layout over them; a
 // "link" demo is a page of its own (the registration page). Each carries the command that
 // serves the same from Python.
-import type { PipelineView } from "./types";
+import type { PipelineView } from "chunkmirage";
 
 export interface CardLayer {
   name: string;

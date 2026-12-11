@@ -11,9 +11,11 @@ consumers, not the purpose. Architecture and rationale: `docs/design.md`.
   without an NVIDIA GPU; the two conflict, so not `--all-extras`). In the Claude Code sandbox the
   default uv cache is read-only; use `UV_CACHE_DIR=$PWD/.uv-cache` (gitignored).
 - Check: `uv run pytest -q && uv run ruff check src tests examples web && uv run mkdocs build --strict`.
-- Browser engine (`web/`, TypeScript + Vite): `cd web && npm ci && npm run check`. After
+- Browser code (`web/`, TypeScript + Vite, two npm workspaces): the engine `web/engine`
+  (`chunkmirage`) and the viewer `web/viewer` (`chunkcast`), which imports the engine only
+  by its package name (`web/viewer/test/boundary.test.ts`). `cd web && npm ci && npm run check`. After
   changing a Pydantic model it mirrors, regenerate its types:
-  `uv run chunkmirage schema --out web/src/generated/chunkmirage.schema.json && (cd web && npm run gen)`.
+  `uv run chunkmirage schema --out web/engine/src/generated/chunkmirage.schema.json && (cd web && npm run gen)`.
 - Do not push or create the GitHub repo unless asked.
 
 ## Documentation policy (non-negotiable)

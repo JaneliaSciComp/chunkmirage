@@ -1,0 +1,31 @@
+{
+  "name": "chunkcast",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "chunkcast: the gallery of demos, the pipeline, map, register, stitch and track pages, the code panel and its chat, built on chunkmirage's browser engine (chunkmirage)",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/language": "6.12.4",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.13",
+    "@lezer/highlight": "1.2.5",
+    "chunkmirage": "*",
+    "deep-chat": "2.5.1",
+    "ol": "10.10.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.4",
+    "@webgpu/types": "0.1.74",
+    "typescript": "7.0.2",
+    "vite": "8.3.1"
+  }
+}

@@ -2,7 +2,7 @@
 written here as protobuf by hand (the onnx package is not a dependency of anything in this
 repository): ``double.onnx`` multiplies its input by 2, ``pair.onnx`` concatenates its input
 with itself along axis 1, two channels out. Both take float32 ``[1, 1, z, y, x]`` with z, y
-and x free. ``python web/test/fixtures/make_onnx.py`` writes them beside this file."""
+and x free. ``python web/engine/test/fixtures/make_onnx.py`` writes them beside this file."""
 
 import struct
 from pathlib import Path

@@ -172,7 +172,7 @@ order of the axes holds fewer; putting `lo` on the chunk edges along an axis is 
 shrinks it further. These counts are exact where the box has three chunks or more along each
 split axis, and the most it can hold otherwise. `Engine.materializePlan(view, options)`
 gives the exact count for a box before anything is computed (`plan(region(...))` in
-`web/src/materialize.ts`): `peakChunks`, and `peakBytes`, those chunks' bytes (`chunkBytes`
+`web/engine/src/materialize.ts`): `peakChunks`, and `peakBytes`, those chunks' bytes (`chunkBytes`
 each), besides the `concurrency` served chunks on their way, with the array's `shape` and
 `chunk`, its chunks (`total`), the served chunks it computes (`needed`), the axes it splits
 and the walk's order. A page can warn, or offer to put `lo` on the chunk grid along an axis,
@@ -779,7 +779,7 @@ chunkmirage serve 'chunksizes://precomputed://gs://neuroglancer-janelia-flyem-he
 
 The finest level and the per-chunk level are 64 times apart, so between them a viewer reads
 the finest level. The
-browser engine reads the same in TypeScript (`web/src/contrib/chunksizes.ts`), as the
+browser engine reads the same in TypeScript (`web/engine/src/contrib/chunksizes.ts`), as the
 [gallery's hemibrain demo](../demos.md) does, a layer beside the stored pyramid and the finest
 level alone (a spec's [`levels`](../reference/api.md#pipelinespec), `[0]`), each passed to
 Neuroglancer [as precomputed](#precomputed-for-stored-levels-passed-through-browser-engine).
@@ -923,8 +923,8 @@ and translation move with the names, the overrides above are in that order, and 
 orders are cached apart. HDF5 uses `file.h5::/dataset` and needs
 the `hdf5` extra.
 
-The browser engine reads the same stored formats in TypeScript (`web/src/sources.ts`), all
-but HDF5, and places them as above (`web/src/placement.ts`, worldarray's rules in
+The browser engine reads the same stored formats in TypeScript (`web/engine/src/sources.ts`), all
+but HDF5, and places them as above (`web/engine/src/placement.ts`, worldarray's rules in
 TypeScript, which `npm test` runs on worldarray's fixture of metadata layouts): OME-Zarr
 v2/v3, zarr arrays outside an OME group (funlib, COSEM or xarray), N5 groups and arrays of
 three axes (gzip or raw), and Neuroglancer precomputed volumes, each scale a level, unsharded or sharded

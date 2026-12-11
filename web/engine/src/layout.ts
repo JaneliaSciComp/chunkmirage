@@ -4,7 +4,7 @@
 // metadata (or a box of the level's, which materialize writes) and a chunk's key, as
 // objects ready for JSON. A channel axis the view's ops add (`added`) comes first and is
 // one chunk, as the routes serve it. Its OME metadata follows worldarray's ome_multiscales
-// (web/test/metadata.test.ts runs worldarray's fixture of it), and it imports only what
+// (web/engine/test/metadata.test.ts runs worldarray's fixture of it), and it imports only what
 // Node's tests can run.
 import { axisTypes, TO_SECONDS } from "./placement.ts";
 import type { ViewAxis, ViewInfo } from "./types.ts";

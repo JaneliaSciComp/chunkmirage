@@ -4,6 +4,26 @@ Notable changes per release. Versions follow the rules in
 [contributing](docs/contributing.md#plugin-api-and-versioning): the plugin API is stable,
 and a release that breaks it says so here.
 
+## Unreleased
+
+### Browser engine
+
+- **Changed, for a page built on the engine:** `web/` is two npm workspaces, the engine
+  (`web/engine`, the npm package `chunkmirage`) and the viewer built on it (`web/viewer`,
+  `chunkcast`: the gallery, the demo pages, the code panel and its chat). A page imports
+  `chunkmirage` and its exports (`./registration`, `./onnx`, `./relay`, `./schema.json`)
+  where it imported `web/src/engine.ts` and its neighbours by path, and adds the engine's
+  Vite plugins (`plugins: [engine()]` from `chunkmirage/vite`), which build `sw.js` and
+  give the Pyodide workers the Python; `ortRuntime` comes from there too (it was
+  `web/vite-ort.ts`). The package holds the Python it runs (`python/`, copied from `src/`
+  when it is packed, and by the plugin in this repo), so a page needs no checkout of this
+  repo. The pages, their build and the deployed site are as before; a test holds the viewer
+  to the package's exports, so it can move to a repo of its own. The package needs Vite 8
+  (`^8.3.1`), and onnxruntime-web 1.30 (`~1.30.0`) for an ONNX stage.
+- **Fixed:** the pages work in Vite's dev server (`vite` in `web/viewer`): it serves `sw.js`,
+  built from `web/engine/src/sw.ts` at each request, where it had none, so the service worker
+  never started and no page showed a view.
+
 ## 0.1.0a8 (2026-12-04)
 
 An op at one resolution serves its level alone by default, two fixes for servers of queued

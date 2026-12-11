@@ -55,7 +55,7 @@ a layer as read to start from the data, or one after ops to change their result.
 and fractal demos start with code to edit. Under the code, *Ask a model to write it* writes
 it from a request, with your own key for Claude, OpenAI, Gemini and others, or Ollama on your
 computer.
-A demo is an entry of `web/src/cards.ts`:
+A demo is an entry of `web/viewer/src/cards.ts`:
 views (each a pipeline spec: source, `select`, ops, chunks), a Neuroglancer layout and,
 if it starts with some, the Python of its code panel (`code`, after one view's ops), or
 for a map demo (`map.html`) OpenLayers layers, styles and sliders. The stitch page
@@ -63,7 +63,7 @@ for a map demo (`map.html`) OpenLayers layers, styles and sliders. The stitch pa
 serves its fused volume as a view whose chunks it computes itself; the track page
 (`track.html`) runs `chunkmirage_contrib.tracking`'s step a frame at a time on boxes its reader reads
 at each timepoint (a read can pick its own entry of a source's other axes, `{t: 12}`). The pages share the
-engine (`web/src/engine.ts`), which serves the views as OME-Zarr and as
+engine (`web/engine/src/engine.ts`), which serves the views as OME-Zarr and as
 [GeoZarr](concepts/formats.md#geozarr-for-map-clients-browser-engine), and a view read as
 stored from a precomputed volume
 [as precomputed](concepts/formats.md#precomputed-for-stored-levels-passed-through-browser-engine),

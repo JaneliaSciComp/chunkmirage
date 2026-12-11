@@ -1,43 +1,16 @@
 {
-  "name": "chunkmirage-web",
+  "name": "chunkmirage-workspace",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
-  "description": "chunkmirage's browser engine: register:// solved on the viewer's GPU (WebGPU) and served to Neuroglancer by a service worker",
+  "description": "chunkmirage's browser code, two packages: the engine (engine/, chunkmirage) and the viewer built on it (viewer/, chunkcast)",
+  "workspaces": [
+    "engine",
+    "viewer"
+  ],
   "scripts": {
-    "gen": "json2ts -i src/generated/chunkmirage.schema.json -o src/generated/chunkmirage.ts --no-additionalProperties --bannerComment \"/* Generated from chunkmirage's JSON Schema (chunkmirage schema) by npm run gen. Do not edit. */\"",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
-    "build": "vite build",
-    "preview": "vite preview",
-    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
-    "check": "npm run typecheck && npm test && npm run build"
-  },
-  "dependencies": {
-    "@codemirror/commands": "6.11.1",
-    "@codemirror/lang-python": "6.2.1",
-    "@codemirror/language": "6.12.4",
-    "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.43.13",
-    "@lezer/highlight": "1.2.5",
-    "deep-chat": "2.5.1",
-    "geotiff": "3.1.0-beta.0",
-    "ol": "10.10.0",
-    "zarrita": "0.7.5"
-  },
-  "peerDependencies": {
-    "onnxruntime-web": "1.30.0"
-  },
-  "peerDependenciesMeta": {
-    "onnxruntime-web": {
-      "optional": true
-    }
-  },
-  "devDependencies": {
-    "@types/node": "22.20.4",
-    "@webgpu/types": "0.1.74",
-    "json-schema-to-typescript": "16.0.0",
-    "onnxruntime-web": "1.30.0",
-    "typescript": "7.0.2",
-    "vite": "8.3.1"
+    "gen": "npm run gen -w chunkmirage",
+    "build": "npm run build -w chunkcast",
+    "preview": "npm run preview -w chunkcast",
+    "check": "npm run check -w chunkmirage && npm run check -w chunkcast"
   }
 }

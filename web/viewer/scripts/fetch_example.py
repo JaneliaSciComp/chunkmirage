@@ -1,6 +1,6 @@
 """Fetch the browser page's example: two fly brain templates, as OME-Zarr 0.5.
 
-    uv run python web/scripts/fetch_example.py OUT
+    uv run python web/viewer/scripts/fetch_example.py OUT
 
 JRC2018F (Bogovic et al. 2020) and FCWB (Costa et al. 2016) come from the OME-NGFF
 transformation examples, with the transform published between them. That bucket allows
@@ -9,7 +9,7 @@ and writes 0.5 metadata over them: OUT/fly/JRC2018F, OUT/fly/FCWB, and OUT/examp
 which register.html fills its form from when a link names no images. The page starts from
 the images as stored, finding an affine itself, or from the published one, and says how
 close a found affine came to it.
-The docs workflow runs it into the published site; locally, run it into web/public/data
+The docs workflow runs it into the published site; locally, run it into web/viewer/public/data
 (ignored by git), which the build copies next to the page.
 """
 
