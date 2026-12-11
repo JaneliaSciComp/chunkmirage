@@ -1,7 +1,7 @@
 name: publish
 on:
   release:
-    types: [published]  # a release goes to PyPI
+    types: [published]  # a release goes to PyPI, and gets the browser engine's npm package
   workflow_dispatch:    # a manual run goes to TestPyPI
 jobs:
   build:
@@ -42,3 +42,19 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+  engine:  # the browser engine's npm package, attached to the release: it is not on the npm registry
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm pack -w chunkmirage  # prepack copies the Python the workers run into the package
+        working-directory: web
+      - run: gh release upload "$TAG" web/chunkmirage-*.tgz
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
