@@ -125,3 +125,28 @@ def test_a_python_op_runs_on_a_servers_cuda_device(monkeypatch):
     ref = scipy.ndimage.uniform_filter(scipy.ndimage.gaussian_filter(block.astype(np.float32), 1.5), 3)
     assert type(out) is np.ndarray and out.dtype == np.float32
     np.testing.assert_allclose(out, ref, atol=1e-3)
+
+
+def test_an_array_already_on_the_device_makes_it_current(monkeypatch):
+    cupy = pytest.importorskip("cupy")
+    try:
+        devices = cupy.cuda.runtime.getDeviceCount()
+    except cupy.cuda.runtime.CUDARuntimeError:
+        devices = 0
+    if not devices:
+        pytest.skip("no CUDA device")
+    device = devices - 1
+    monkeypatch.setattr(gpu, "_device", device)
+    block = np.random.default_rng(0).random((16, 16, 16)).astype(np.float32)
+    with cupy.cuda.Device(device):
+        there = cupy.asarray(block)  # as a stage on another thread leaves it
+    try:
+        cupy.cuda.Device(0).use()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            a = gpu.to_device(there)
+            out = gpu.host(gpu.ndimage(a).gaussian_filter(a, 1.5))
+        assert a is there and cupy.cuda.Device().id == device
+    finally:
+        cupy.cuda.Device(0).use()
+    np.testing.assert_allclose(out, scipy.ndimage.gaussian_filter(block, 1.5), atol=1e-4)

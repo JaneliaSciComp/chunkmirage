@@ -116,7 +116,10 @@ def to_device(a: Any) -> Any:
     array on the device a server was given (``set_device``, ``serve --device``); else a
     numpy array, on the CPU. Code written with these three calls runs on all of them.
     float32 everywhere, the CPU too: an integer above 2**24 (a large label) loses precision."""
-    if _on_webgpu(a) or (_on_device(a) and a.dtype == np.float32):
+    if _on_webgpu(a):
+        return a
+    if _on_device(a) and a.dtype == np.float32:
+        a.device.use()  # as below: an array already there, from another thread, is filtered there too
         return a
     if sys.platform == "emscripten":
         from chunkmirage import webgpu
