@@ -76,6 +76,10 @@ function create(bytes: number): number {
   return next++;
 }
 
+/** How many buffers this worker has made on the GPU: a chunk whose Python changed it put an
+ * array there (pyworker.ts's ChunkTiming). */
+export function made(): number { return next - 1; }
+
 /** A buffer that holds `a` (float32), queued to the GPU; its number. */
 function upload(a: PyArray): number {
   const view = a.getBuffer("f32");
