@@ -8,6 +8,10 @@ and a release that breaks it says so here.
 
 ### Browser engine
 
+- **Added:** `Engine.timings`, how the workers made the last 200 chunks: for each, the time
+  to read its input, the time of its Python in the worker (without the wait for the worker),
+  and whether that Python put an array on the GPU (`device`: `"webgpu"` or `"cpu"`). A page
+  can show where a `python` op's code ran, and how long it took.
 - **Fixed:** a store that answers 403 for a key that does not exist (S3, for a bucket whose
   objects are public and whose listing is not) opens and reads: a 403 is read as a 404 is,
   so a zarr v2 store is found after its `zarr.json` is refused and a missing chunk or block

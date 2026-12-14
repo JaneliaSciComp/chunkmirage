@@ -184,6 +184,14 @@ Elsewhere it is a numpy array and `scipy.ndimage`, so the same code runs on the 
 `to_device` gives float32 everywhere, the CPU too: an integer above 2^24 (16,777,216), a
 large label for one, loses precision there. Keep such arrays off the GPU.
 
+**Where it ran.** A page on the browser engine reads how each chunk was made from
+`Engine.timings`, the last 200 chunks its workers computed (meshes not counted): the view,
+the level and the chunk's first voxel; `readMs`, the time to read the chunk's input (0 for a
+source the worker computes); `computeMs`, the time of its Python in the worker (the ops and
+`apply`, not the wait for the worker); and `device`, `"webgpu"` if that Python put an array
+on the GPU, else `"cpu"`. So a page can show whether `to_device` found a GPU, and what it
+saves.
+
 **As a plugin.** `chunkmirage.ops.python_op(name, code)` makes an op class of the same code
 whose sliders are its parameters (pydantic fields, with their bounds), for the
 `chunkmirage.ops` entry point; the code boxes' "copy as plugin" gives such a module.

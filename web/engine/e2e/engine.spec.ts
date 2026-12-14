@@ -30,6 +30,12 @@ test("a python op's chunk is computed in the workers and served by the service w
   expect(raw).toHaveLength(16 ** 3);
   expect(new Set(raw).size).toBeGreaterThan(8);  // the chunk has detail for the op to change
   expect(coded).toEqual(banded(raw));
+  // how the worker made it: its first voxel, and its Python's time, on the CPU (no GPU call)
+  const timings: { view: string; level: number; at: number[]; readMs: number; computeMs: number; device: string }[] =
+    await page.evaluate(() => (window as any).timings());
+  const made = timings.find((t) => t.view === "coded");
+  expect(made).toMatchObject({ level: 0, at: [16, 16, 16], readMs: 0, device: "cpu" });  // a computed source: nothing read
+  expect(made!.computeMs).toBeGreaterThan(0);
 });
 
 test("apply waits for JavaScript with run_sync where the browser has JSPI", async ({ page }) => {
