@@ -6,9 +6,9 @@
 // path (chunkmirage.calls).
 /// <reference types="vite/client" />
 import { callPython, Turns, type PyCallable } from "./pycall.ts";  // with its extension: Node's runner (npm test) resolves no other
-import { module as webgpu } from "./webgpu.ts";
+import { made, module as webgpu } from "./webgpu.ts";
 import "./contrib/correlate.ts";  // registers the shaders of chunkmirage_contrib.webgpu
-import type { Answer, Plan, Printed, ToPyWorker } from "./types";
+import type { Answer, Plan, Printed, Took, ToPyWorker } from "./types";
 
 export const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/";
 // chunkmirage's Python, as text, for Pyodide: python/ beside this package, which python.js
@@ -311,19 +311,24 @@ async function encodeNode(raw: Uint8Array, size: number, bits: number): Promise<
 
 /** A chunk, as zarr v3 bytes (little endian, C order), from its input region; or with
  * `mesh`, a mesh of the region (chunkmirage.meshes; a multi-resolution node's encoded and
- * padded to `mesh.size` bytes). */
-async function compute(m: Extract<ToPyWorker, { type: "compute" }>): Promise<ArrayBuffer> {
+ * padded to `mesh.size` bytes). With how its Python went: the time in this worker's turn,
+ * and whether it put an array on the GPU. */
+async function compute(m: Extract<ToPyWorker, { type: "compute" }>): Promise<{ body: ArrayBuffer; took: Took }> {
   const mesh = m.mesh ? JSON.stringify({ ...m.mesh, size: undefined, bits: undefined }) : undefined;  // the encoding's, not Python's
-  const out = await turns.run(async () => {
+  const { out, took } = await turns.run(async () => {
     computing = { view: m.view, level: m.level, at: m.outLo };  // set in the turn: what this chunk's Python prints
+    const t0 = performance.now(), buffers = made();  // in the turn: this chunk's Python only
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const bytes = await withPackages(() => callPython<any>(glue("compute"), [m.view, m.level, m.data ? new Uint8Array(m.data) : undefined, m.readShape, m.inLo, m.inHi, m.outLo, m.outHi, m.full, m.voxel, m.origin, mesh, m.unit ?? ""]));
-      try { return bytes.toJs() as Uint8Array; } finally { bytes.destroy(); }
+      try {
+        const took: Took = { computeMs: performance.now() - t0, device: made() > buffers ? "webgpu" : "cpu" };
+        return { out: bytes.toJs() as Uint8Array, took };
+      } finally { bytes.destroy(); }
     } finally { computing = null; }
   });
-  if (m.mesh?.mode === "node") return encodeNode(out, m.mesh.size!, m.mesh.bits!);
-  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;
+  if (m.mesh?.mode === "node") return { body: await encodeNode(out, m.mesh.size!, m.mesh.bits!), took };
+  return { body: out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer, took };
 }
 
 ctx.onmessage = async ({ data: m }: MessageEvent<ToPyWorker>) => {
@@ -342,7 +347,7 @@ ctx.onmessage = async ({ data: m }: MessageEvent<ToPyWorker>) => {
       ctx.postMessage({ reqId: m.reqId, value: body } satisfies Answer, [body]);
     }
     else if (m.type === "call") { const { value, transfer } = await turns.run(() => step(m)); ctx.postMessage({ reqId: m.reqId, value } satisfies Answer, transfer); }
-    else if (m.type === "compute") { const body = await compute(m); ctx.postMessage({ reqId: m.reqId, value: body } satisfies Answer, [body]); }
+    else if (m.type === "compute") { const { body, took } = await compute(m); ctx.postMessage({ reqId: m.reqId, value: body, took } satisfies Answer, [body]); }
   } catch (e) {
     // Pyodide's file-system errors are objects without a message: say what they are
     const message = (e as Error)?.message ?? (e as { name?: string })?.name ?? JSON.stringify(e);
