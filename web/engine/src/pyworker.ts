@@ -317,10 +317,14 @@ async function compute(m: Extract<ToPyWorker, { type: "compute" }>): Promise<{ b
   const mesh = m.mesh ? JSON.stringify({ ...m.mesh, size: undefined, bits: undefined }) : undefined;  // the encoding's, not Python's
   const { out, took } = await turns.run(async () => {
     computing = { view: m.view, level: m.level, at: m.outLo };  // set in the turn: what this chunk's Python prints
-    const t0 = performance.now(), buffers = made();  // in the turn: this chunk's Python only
+    const buffers = made();  // in the turn: this chunk's Python only
+    let t0 = 0;
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const bytes = await withPackages(() => callPython<any>(glue("compute"), [m.view, m.level, m.data ? new Uint8Array(m.data) : undefined, m.readShape, m.inLo, m.inHi, m.outLo, m.outHi, m.full, m.voxel, m.origin, mesh, m.unit ?? ""]));
+      const bytes = await withPackages(() => {
+        t0 = performance.now();  // each try: the time of the one that succeeds, not a package's download before it
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return callPython<any>(glue("compute"), [m.view, m.level, m.data ? new Uint8Array(m.data) : undefined, m.readShape, m.inLo, m.inHi, m.outLo, m.outHi, m.full, m.voxel, m.origin, mesh, m.unit ?? ""]);
+      });
       try {
         const took: Took = { computeMs: performance.now() - t0, device: made() > buffers ? "webgpu" : "cpu" };
         return { out: bytes.toJs() as Uint8Array, took };
