@@ -134,10 +134,12 @@ export type ToPyWorker =
 /** A line a view's Python printed while a worker computed one of its chunks (`at`: the
  * chunk's first voxel). */
 export type Printed = { print: string; view: string; level: number; at: number[] };
-/** How a worker made one chunk of a view (`at`: its first voxel): `readMs` getting its input
- * region from the reader (0 for a source the worker computes), `computeMs` its Python in the
- * worker (the ops, and a computed source), not counting the wait for the worker's turn, and
- * `device`, "webgpu" if that Python put an array on the GPU, else "cpu". */
+/** How a worker made one chunk of a view (`view` as served, `name~n` after an edit; `at`: its
+ * first voxel): `readMs` from asking the reader for its input region to having it, a wait
+ * there for other reads included (0 for a source the worker computes), `computeMs` its Python
+ * in the worker (the ops, and a computed source), not counting the wait for the worker's turn
+ * nor a package downloaded for it first, and `device`, "webgpu" if that Python put an array
+ * on the GPU, else "cpu". */
 export type ChunkTiming = { view: string; level: number; at: number[]; readMs: number; computeMs: number; device: "webgpu" | "cpu" };
 /** The worker's part of a ChunkTiming, sent with the chunk. */
 export type Took = Pick<ChunkTiming, "computeMs" | "device">;
