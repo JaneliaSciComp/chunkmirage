@@ -1,6 +1,7 @@
 // The test page: the engine alone, no viewer. `serve(views)` starts the engine with the
 // views a test gives; `fetchBytes(path)` fetches what the service worker serves for one of
-// them, as a viewer would; `printed()` is what their Python printed.
+// them, as a viewer would; `printed()` is what their Python printed, and `timings()` how the
+// workers made their chunks.
 import { Engine, type PipelineView } from "../src/index.ts";
 
 const engine = new Engine(() => {});
@@ -16,4 +17,5 @@ Object.assign(window, {
     return { status: res.status, type: res.headers.get("content-type"), bytes: Array.from(new Uint8Array(await res.arrayBuffer())) };
   },
   printed: () => engine.printed.map((p) => p.print),
+  timings: () => engine.timings,
 });

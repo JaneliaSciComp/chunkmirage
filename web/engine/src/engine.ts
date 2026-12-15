@@ -21,7 +21,7 @@ import { plan, region, writeChunks, type MaterializeOptions, type MaterializePla
 import { chunkIndex, cropChunk, precomputedInfo } from "./precomputed";
 import { route } from "./routes";
 import { bytes, fitted, inputBox, levelAt, padded, prod, type Block, type Padding, type Stage, type StageAt } from "./stages";
-import type { Answer, Ask, Later, MeshCall, PipelineView, Plan, Printed, Reply, SourceInfo, ToPyWorker, ToReader, ViewInfo } from "./types";
+import type { Answer, Ask, ChunkTiming, Later, MeshCall, PipelineView, Plan, Printed, Reply, SourceInfo, Took, ToPyWorker, ToReader, ViewInfo } from "./types";
 
 export { isTime, TO_SECONDS } from "./layout";
 export { directoryStore, memoryStore, type MaterializeOptions, type MaterializePlan, type Materialized, type MaterializeProgress, type WritableStore } from "./materialize";
@@ -51,7 +51,7 @@ const BAND = 2;  // chunkmirage.meshes.BAND: the border a part of the coarsest l
 
 /** A worker answering requests by reqId. */
 class Rpc<Req extends { reqId: number }> {
-  private pending = new Map<number, { resolve: (v: never) => void; reject: (e: Error) => void }>();
+  private pending = new Map<number, { resolve: (a: { value: unknown; took?: Took }) => void; reject: (e: Error) => void }>();
   private seq = 0;
   /** `onPrint` hears what Python printed, which comes unasked. */
   constructor(private worker: Worker, onPrint?: (p: Printed) => void) {
@@ -60,14 +60,18 @@ class Rpc<Req extends { reqId: number }> {
       const p = this.pending.get(m.reqId);
       if (!p) return;
       this.pending.delete(m.reqId);
-      if ("error" in m) p.reject(new Error(typeof m.error === "string" ? m.error : JSON.stringify(m.error))); else p.resolve(m.value as never);
+      if ("error" in m) p.reject(new Error(typeof m.error === "string" ? m.error : JSON.stringify(m.error))); else p.resolve(m);
     };
     worker.onerror = (e) => { for (const p of this.pending.values()) p.reject(new Error(e.message || "a worker failed")); this.pending.clear(); };
   }
   call<T>(msg: Request<Req>, transfer: Transferable[] = []): Promise<T> {
+    return this.answer<T>(msg, transfer).then((a) => a.value);
+  }
+  /** `call`'s answer whole: with a chunk, how the worker computed it. */
+  answer<T>(msg: Request<Req>, transfer: Transferable[] = []): Promise<{ value: T; took?: Took }> {
     const reqId = ++this.seq;
-    return new Promise<T>((resolve, reject) => {
-      this.pending.set(reqId, { resolve: resolve as (v: never) => void, reject });
+    return new Promise<{ value: T; took?: Took }>((resolve, reject) => {
+      this.pending.set(reqId, { resolve: resolve as (a: { value: unknown; took?: Took }) => void, reject });
       this.worker.postMessage({ ...msg, reqId }, transfer);
     });
   }
@@ -103,6 +107,9 @@ export class Engine {
     if (this.printed.length > 200) this.printed.shift();
     this.onChange();
   }
+  /** How the workers made the last 200 chunks, newest last: the time to read each one's
+   * input, its Python's time, and whether that ran on the GPU (meshes not counted). */
+  readonly timings: ChunkTiming[] = [];
   /** The last chunk that failed: its view (as served, `name~n` after an edit) and why. */
   failure: { view: string; message: string } | null = null;
   private views: Record<string, PipelineView> = {};
@@ -466,13 +473,20 @@ export class Engine {
     const outHi = box ? box[1] : outLo.map((o, a) => Math.min(o + C[a] + more, l.shape[a]));
     const inLo = outLo.map((o, a) => o - halo[a]), inHi = outHi.map((o, a) => o + halo[a]);
     const lo = inLo.map((o) => Math.max(o, 0)), hi = inHi.map((o, a) => Math.min(o, l.shape[a]));
+    const t0 = performance.now();
     const data = computedSource(this.views[view].source) ? null : await this.reader!.call<ArrayBuffer>({ type: "read", view, level, lo, hi });
+    const readMs = data ? performance.now() - t0 : 0;
     const lead = v.lead ? [v.channels] : [];
-    return this.worker().call<ArrayBuffer>({
+    const { value, took } = await this.worker().answer<ArrayBuffer>({
       type: "compute", view, level, data, readShape: [...lead, ...hi.map((h, a) => h - lo[a])],
       inLo, inHi, outLo, outHi, full: [...lead, ...l.shape], voxel: l.voxel, origin: l.origin,
       unit: v.axes[v.axes.length - 1].unit, ...(mesh ? { mesh } : {}),
     }, data ? [data] : []);
+    if (took && !mesh) {
+      this.timings.push({ view, level, at: outLo, readMs, ...took });
+      if (this.timings.length > 200) this.timings.shift();
+    }
+    return value;
   }
 
   /** Chunk `index` of a level of a view read as stored: its region from the reader, placed

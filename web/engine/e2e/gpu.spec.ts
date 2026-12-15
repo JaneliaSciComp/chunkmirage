@@ -66,5 +66,8 @@ test("gpu.ndimage on gpu.to_device's array gives scipy's results", async ({ page
   expect(printed).toContain(`array after a loss: ${gpu ? "WebGPUArray" : "ndarray"}`);
   const diffs = printed.filter((p) => p.startsWith("diff "));
   expect(diffs).toHaveLength(5 * (3 * 5 + 2) + 3);
+  // the chunk's timing says where its Python ran
+  const timings: { view: string; device: string }[] = await page.evaluate(() => (window as any).timings());
+  expect(timings.find((t) => t.view === "coded")?.device).toBe(gpu ? "webgpu" : "cpu");
   for (const d of diffs) expect(Number(d.slice(d.lastIndexOf(" ") + 1)), d).toBeLessThan(gpu ? 1e-5 : 1e-6);
 });
