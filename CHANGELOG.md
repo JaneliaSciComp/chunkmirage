@@ -4,7 +4,13 @@ Notable changes per release. Versions follow the rules in
 [contributing](docs/contributing.md#plugin-api-and-versioning): the plugin API is stable,
 and a release that breaks it says so here.
 
-## Unreleased
+## 0.1.0a9 (2026-12-16)
+
+The browser engine is an npm package, attached to each release, for a page outside this
+repo. A `python` op's `apply` can wait for JavaScript with `run_sync`, and run its filters
+on the GPU in the browser (WebGPU). A page can see where each chunk ran and how long it
+took, and a public store that answers 403 for a missing key opens and reads.
+The plugin API does not change.
 
 ### Browser engine
 
