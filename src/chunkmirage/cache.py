@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
+import hashlib
 import logging
+import os
+import pickle
+import shutil
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import Callable, Hashable
 from typing import Generic, TypeVar
@@ -124,8 +130,6 @@ class DiskCache:
     """
 
     def __init__(self, folder: str, max_bytes: int | None = None, stale: float = 120.0, at_once: int | None = None):
-        import os
-
         self.folder = os.path.abspath(folder)
         self.max_bytes = max_bytes
         self.stale = float(stale)
@@ -145,18 +149,12 @@ class DiskCache:
 
     # --- where things are ---------------------------------------------------------------
     def _chunk_path(self, key) -> str:
-        import hashlib
-        import os
-
         stage, index = key
         index = index if isinstance(index, tuple) else (index,)
         name = "_".join(str(int(i)) for i in index)
         return os.path.join(self.folder, "chunks", hashlib.sha1(str(stage).encode()).hexdigest()[:20], name + ".npz")
 
     def _object_path(self, name: str, key) -> str:
-        import hashlib
-        import os
-
         return os.path.join(self.folder, "objects", name, hashlib.sha1(repr(key).encode()).hexdigest()[:24] + ".pkl")
 
     # --- one file -----------------------------------------------------------------------
@@ -171,15 +169,11 @@ class DiskCache:
 
     @staticmethod
     def _load_object(path: str):
-        import pickle
-
         with open(path, "rb") as f:
             return pickle.load(f)
 
     @staticmethod
     def _dump_object(f, value) -> None:
-        import pickle
-
         pickle.dump(value, f, protocol=pickle.HIGHEST_PROTOCOL)
 
     def _read(self, path: str, load):
@@ -194,8 +188,6 @@ class DiskCache:
         return value
 
     def _write(self, path: str, dump, value) -> None:
-        import os
-
         try:
             folder = os.path.dirname(path)
             if folder not in self._made:
@@ -216,8 +208,6 @@ class DiskCache:
 
     # --- claims -------------------------------------------------------------------------
     def _claim(self, path: str) -> bool:
-        import os
-
         try:
             folder = os.path.dirname(path)
             if folder not in self._made:
@@ -234,18 +224,12 @@ class DiskCache:
         return True
 
     def _unclaim(self, path: str) -> None:
-        import contextlib
-        import os
-
         with contextlib.suppress(OSError):
             os.unlink(path + ".claim")
 
     def _wait(self, path: str, load):
         """The entry another process is making, once it is there; ``None`` if its claim went
         with nothing written (it failed) or grew stale (taken over: the claim is removed)."""
-        import os
-        import time
-
         self.waited += 1
         pause = 0.02
         while True:
@@ -267,8 +251,6 @@ class DiskCache:
         """Said when another process asks what to compute (a worker asking a server): for
         the next few seconds this one claims ``at_once`` chunks at a time, not every chunk
         it is asked for, which would leave the others nothing but to wait for it."""
-        import time
-
         self._helped = time.monotonic()
 
     def _in_turn(self, path: str, load, attempt):
@@ -288,8 +270,6 @@ class DiskCache:
             self._turns.release()
 
     def _make(self, path: str, load, dump, make, run):
-        import time
-
         def attempt():
             value = self._read(path, load)
             if value is not None:
@@ -322,15 +302,8 @@ class DiskCache:
         """The chunk kept for ``key`` (``(stage key, index)``), or ``None``."""
         return self._read(self._chunk_path(key), self._load_array)
 
-    def __contains__(self, key) -> bool:
-        import os
-
-        return os.path.exists(self._chunk_path(key))
-
     def has_or_claimed(self, key) -> bool:
         """Whether ``key``'s chunk is kept, or some process has claimed it and is making it."""
-        import os
-
         path = self._chunk_path(key)
         return os.path.exists(path) or os.path.exists(path + ".claim")
 
@@ -353,10 +326,6 @@ class DiskCache:
         """Whether this process took ``task`` (anything with a ``repr`` that means the same
         in every process), which no other has now: workers taking different chunks of one
         list. ``give_back`` when done; a task held longer than ``stale`` seconds is taken over."""
-        import hashlib
-        import os
-        import time
-
         path = os.path.join(self.folder, "tasks", hashlib.sha1(repr(task).encode()).hexdigest()[:24])
         if self._claim(path):
             return True
@@ -369,16 +338,10 @@ class DiskCache:
         return False
 
     def give_back(self, task) -> None:
-        import hashlib
-        import os
-
         self._unclaim(os.path.join(self.folder, "tasks", hashlib.sha1(repr(task).encode()).hexdigest()[:24]))
 
     def evict(self) -> int:
         """Stage folders removed, longest unwritten first, until the chunks fit ``max_bytes``."""
-        import os
-        import shutil
-
         if self.max_bytes is None or not self._claim(os.path.join(self.folder, "evict")):
             return 0
         try:
