@@ -63,6 +63,44 @@ ChangeCallback = Callable[[str, "Pipeline | None"], None]
 Resolver = Callable[[str], "Pipeline | PipelineSpec | dict | None"]
 
 
+class Tiles:
+    """The chunk requests open now, and the pipeline digest each chunk was last served at:
+    what a viewer needs to show which chunks are on their way and which a client has only
+    from before a change (``viewer.tile_states``). Keeps the last ``most`` served."""
+
+    def __init__(self, most: int = 20000):
+        self._open: dict[tuple, list] = {}  # (name, level, index) -> [arrived, requests]
+        self._served: dict[tuple, tuple[str, float]] = {}  # in the order last served
+        self._most = most
+        self._lock = threading.Lock()
+
+    def begin(self, key: tuple) -> None:
+        with self._lock:
+            entry = self._open.setdefault(key, [time.monotonic(), 0])
+            entry[1] += 1
+
+    def end(self, key: tuple, digest: str | None = None) -> None:
+        """A request done: served at ``digest``, or (``None``) failed or given up."""
+        with self._lock:
+            entry = self._open.get(key)
+            if entry is not None:
+                entry[1] -= 1
+                if entry[1] <= 0:
+                    del self._open[key]
+            if digest is not None:
+                self._served.pop(key, None)
+                self._served[key] = (digest, time.monotonic())
+                while len(self._served) > self._most:
+                    del self._served[next(iter(self._served))]
+
+    def snapshot(self) -> tuple[dict[tuple, float], dict[tuple, tuple[str, float]]]:
+        """The open requests with the seconds each has waited, and what was served when
+        (``time.monotonic``)."""
+        now = time.monotonic()
+        with self._lock:
+            return {k: now - e[0] for k, e in self._open.items()}, dict(self._served)
+
+
 class DatasetRegistry:
     """Named pipelines sharing one cache. Thread-safe for live edits.
 
@@ -89,6 +127,7 @@ class DatasetRegistry:
     ):
         # not ``cache or ...``: an empty cache is falsy (it has a length), and was replaced
         self.cache = cache if cache is not None else LRUCache()
+        self.tiles = Tiles()  # requests open now and what was served at which digest, for viewers
         self.source_cache_bytes = source_cache_bytes
         self.resolver = resolver
         self._pipelines: dict[str, Pipeline] = {}
@@ -600,10 +639,16 @@ def create_app(
         # expensive work (``demand``).
         claim = demand.Claim()
         watch = asyncio.create_task(_watch_disconnect(request, claim))
+        # a mesh fragment is no chunk of the grid: not one a viewer outlines
+        tile = None if fe.name == "mesh" else (name, int(resolved.level), tuple(int(i) for i in resolved.index))
+        served = None
+        if tile is not None:
+            registry.tiles.begin(tile)
         try:
             body = await run_in_threadpool(
                 demand.claimed, claim, _compute_and_encode, p, fe, resolved, slots=slots
             )
+            served = p.digest()
         except demand.Cancelled:
             return Response(status_code=499)  # the client stopped waiting
         except asyncio.CancelledError:
@@ -614,6 +659,8 @@ def create_app(
             return JSONResponse({"error": str(e)}, 500)
         finally:
             watch.cancel()
+            if tile is not None:
+                registry.tiles.end(tile, served)
         headers = {"Cache-Control": "no-cache"}
         if (
             fe.name in ("precomputed", "mesh")  # a padded mesh fragment is mostly zeros

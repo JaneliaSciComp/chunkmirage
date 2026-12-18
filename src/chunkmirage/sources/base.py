@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import itertools
 import threading
+import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from functools import partial
 
 import numpy as np
@@ -116,6 +118,29 @@ class ChunkedSource(Source):
         # (a viewer retrying, or two clients) wait for one computation instead of duplicating it.
         self._inflight: dict[tuple[int, ...], threading.Event] = {}
         self._inflight_lock = threading.Lock()
+        # chunks being computed now: when each began and by how many callers (an uncached
+        # stage may compute one chunk for two at once), for ``computing``
+        self._busy: dict[tuple[int, ...], list] = {}
+
+    def computing(self) -> list[tuple[tuple[int, ...], float]]:
+        """The chunks being computed now, each with the seconds since it began: where the
+        work is, for a viewer to show."""
+        now = time.monotonic()
+        with self._inflight_lock:
+            return [(index, now - began) for index, (began, _) in self._busy.items()]
+
+    @contextmanager
+    def _working(self, index: tuple[int, ...]) -> Iterator[None]:
+        with self._inflight_lock:
+            entry = self._busy.setdefault(index, [time.monotonic(), 0])
+            entry[1] += 1
+        try:
+            yield
+        finally:
+            with self._inflight_lock:
+                entry[1] -= 1
+                if entry[1] == 0 and self._busy.get(index) is entry:
+                    del self._busy[index]
 
     @property
     def info(self) -> ArrayInfo:
@@ -145,7 +170,8 @@ class ChunkedSource(Source):
         """Chunk ``index`` as an array of shape ``chunk_box(index).shape`` (edge-clipped)."""
         index = tuple(int(i) for i in index)
         if self._cache is None:
-            return self._compute_checked(index)
+            with self._working(index):
+                return self._compute_checked(index)
         while True:
             hit = self._cache.get((self._key, index))
             if hit is not None:
@@ -165,7 +191,8 @@ class ChunkedSource(Source):
                     event.wait()
                 continue  # the owner has cached it (or failed); re-check the cache
             try:
-                data = self._compute_checked(index)
+                with self._working(index):
+                    data = self._compute_checked(index)
                 self._cache.put((self._key, index), data)
                 return data
             finally:

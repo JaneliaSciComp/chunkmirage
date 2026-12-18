@@ -4,6 +4,21 @@ Notable changes per release. Versions follow the rules in
 [contributing](docs/contributing.md#plugin-api-and-versioning): the plugin API is stable,
 and a release that breaks it says so here.
 
+## Unreleased
+
+### Python viewer
+
+- **Added:** `Viewer(registry, url, computing=0.5)` shows where the server is working: an
+  annotation layer named `computing` with a box on each tile of the layers shown that is
+  not yet as it will be, coloured by dataset. Bright boxes are being computed, or computed
+  again after a change; fainter ones wait, or are still on screen from before the change;
+  with `queued=True`, the faintest are in view and not asked for yet. `Viewer.tiles_now`
+  counts them per dataset, `Viewer.view_ready()` says how many of the view's tiles are
+  made, and `viewer.tile_states` lists them. `ChunkedSource.computing()` gives the chunks a
+  stage is computing now, and `DatasetRegistry.tiles` the chunk requests open and the digest
+  each chunk was last served at. See
+  [interactivity](docs/concepts/interactivity.md#seeing-where-the-server-is-working).
+
 ## 0.1.0a9 (2026-12-16)
 
 The browser engine is an npm package, attached to each release, for a page outside this
