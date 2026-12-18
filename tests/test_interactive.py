@@ -175,3 +175,99 @@ def test_python_viewer_renames_dimensions_across_edits(registry):
             w.rename_dimensions("thr", {"x": "xx"})
         finally:
             w.close()
+
+
+def test_tiles_under_way_are_reported_and_drawn(registry):
+    """A chunk being computed is listed (and as a box where Neuroglancer draws its voxels)
+    while it is, and not after."""
+    import threading
+
+    import numpy as np
+
+    from chunkmirage.cache import LRUCache
+    from chunkmirage.core import ArrayInfo
+    from chunkmirage.neuroglancer import metres
+    from chunkmirage.sources.base import ChunkedSource
+    
+    go = threading.Event()
+    info = ArrayInfo(shape=(8, 8), dtype=np.dtype("uint8"), chunk_shape=(4, 4), voxel_size=(1.0, 1.0),
+                     units=("nm", "nm"), axes=("y", "x"))
+    src = ChunkedSource(info, lambda idx: (go.wait(5), np.zeros((4, 4), np.uint8))[1], LRUCache(), "slow")
+    t = threading.Thread(target=src.chunk, args=((1, 0),))
+    t.start()
+    for _ in range(100):
+        if src.computing():
+            break
+        go.wait(0.01)
+    assert [index for index, _ in src.computing()] == [(1, 0)]
+    go.set()
+    t.join()
+    assert src.computing() == []
+
+    import time
+
+    from chunkmirage.viewer import COMPUTING, tile_states
+
+    p = registry.get("thr")
+    stage, level0 = p.stages[0][-1], p.levels[0]
+    idx = (0,) * level0.info.ndim
+    tile = ("thr", 0, idx)
+    registry.tiles.begin(tile)
+    ((t,),) = [tile_states(registry)]
+    assert t["state"] == "waiting" and t["name"] == "thr"
+    box, info, nm = level0.chunk_box(idx), level0.info, metres(level0.info.units[-1]) * 1e9
+    assert t["hi"]["x"] == pytest.approx((box.stop[-1] * info.voxel_size[-1] + info.translation[-1]) * nm)
+    assert tile_states(registry, min_seconds=60) == []
+    assert tile_states(registry, names=["raw"]) == []
+    with stage._working(idx):
+        assert [t["state"] for t in tile_states(registry)] == ["computing"]
+    registry.tiles.end(tile, "an older digest")
+    registry.tiles.begin(tile)
+    with stage._working(idx):
+        assert [t["state"] for t in tile_states(registry)] == ["recomputing"]
+    registry.tiles.end(tile)  # given up: still served at the older digest only
+    assert tile_states(registry) == []  # no change seen: nothing stale
+    tiles = tile_states(registry, changed={"thr": time.monotonic()})
+    assert [t["state"] for t in tiles] == ["not yet updated"]
+    assert tiles[0]["level"] == 0 and tiles[0]["index"] == idx
+    assert tile_states(registry, changed={"thr": time.monotonic() - 600}) == []  # long after the change
+    registry.tiles.begin(tile)
+    registry.tiles.end(tile, p.digest())  # served again, as it is now
+    assert tile_states(registry, changed={"thr": time.monotonic()}) == []
+    # in view at the first voxel, as fine as level 0: every level's tile there, but the one
+    # served as the dataset is now; four times coarser, the coarser levels only
+    at = {a: (0.5 * vs + tr) * metres(u) for a, vs, tr, u in zip(info.axes, info.voxel_size, info.translation, info.units)}
+    view = {"at": at, "pixel": info.voxel_size[-1] * metres(info.units[-1]), "display": ["x", "y", "z"],
+            "planes": [(("x", "y"), (0.0, 0.0))]}
+    queued = tile_states(registry, ["thr"], view=view)
+    assert {(t["level"], t["state"]) for t in queued} == {(lv, "not asked for yet") for lv in range(1, len(p.levels))}
+    assert all(t["index"] == (0,) * info.ndim for t in queued)
+    from chunkmirage.viewer import view_tiles
+
+    in_view = view_tiles(registry, ["thr"], view)  # every level's tile there, the coarsest first
+    assert [lv for _, lv, _ in in_view] == sorted(range(len(p.levels)), reverse=True)
+    view["pixel"] *= 4
+    assert 0 not in {t["level"] for t in tile_states(registry, ["thr"], view=view)}
+
+    pytest.importorskip("neuroglancer")
+    from chunkmirage.viewer import Viewer
+
+    v = Viewer(registry, "http://localhost:9999", format="zarr3")
+    try:
+        with v.viewer.txn() as s:
+            v._draw_computing(s, [("a", t) for t in tiles])
+        (a,) = v.viewer.state.layers[COMPUTING].annotations
+        assert a.description == "thr: not yet updated"
+        assert a.props[0] != v.color("thr")  # faint: the colour darkened, not see-through
+        assert v.color("raw") != v.color("thr")
+        seen = v._view(v.viewer.state)
+        assert set(seen["at"]) == {"z", "y", "x"} and seen["pixel"] > 0 and seen["planes"]
+        with v.viewer.txn() as s:
+            v._draw_computing(s, [])
+        assert len(v.viewer.state.layers[COMPUTING].annotations) == 0
+        ready = {r["name"]: r for r in v.view_ready()}  # how much of the view is made
+        assert set(ready) == {"raw", "thr"} and all(0 <= r["ready"] <= r["total"] for r in ready.values())
+        v.unboxed = {"raw"}
+        assert [r["name"] for r in v.view_ready()] == ["thr"]
+    finally:
+        v.close()

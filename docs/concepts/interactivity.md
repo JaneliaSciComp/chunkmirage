@@ -147,6 +147,46 @@ Mixed-content rules decide what can be embedded where: an `https` control page (
 non-localhost address cannot have the embedded `https` appspot viewer fetch its chunks. The
 page explains which case you are in and falls back to "Open in new tab".
 
+## Seeing where the server is working
+
+A tile the server is still computing and one that came back empty look the same in a
+viewer, and after a change of settings nothing says which tiles are the new ones yet. The
+python viewer can show both: `Viewer(registry, url, computing=0.5)` keeps an annotation
+layer named `computing` with a box on each tile of the layers shown that is not yet as it
+will be:
+
+| state | box | what it means |
+| --- | --- | --- |
+| computing | bright | asked for, and being made, at any stage |
+| recomputing | bright | being made again: it was served before the dataset changed |
+| waiting | faint | asked for half a second ago or more, nothing of it started yet |
+| not yet updated | fainter | on screen before the dataset changed, not asked for since (for two minutes after the change) |
+| not asked for yet | faintest | with `queued=True`: in view, and neither served as the dataset is now nor asked for: queued in the browser |
+
+Boxes are coloured by dataset, in the registry's order, and name their dataset and state on
+hovering. They go when the tile arrives, after a second at least, and the layer is redrawn
+at most once a second: each redraw sends the viewer every box again, which it shows as a
+flash. Hiding the `computing` layer stops the boxes and empties `tiles_now`; a dataset
+named in the viewer's `unboxed` set (one only read from storage, say) is never boxed nor
+counted. `Viewer.view_ready()` says how much of the view is made whether boxes are drawn
+or not: per dataset shown, the `total` of its tiles in view and how many are `ready`
+(served as the dataset is now, or in its cache). `Viewer.tiles_now` counts them per
+dataset with its
+colour, for a key beside the viewer; `viewer.tile_states` lists them.
+
+The server knows a tile is wanted when the browser asks for it, and a browser asks a
+server for a few chunks at a time and queues the rest. So, given `queued=True` (or with
+its `queued` attribute set), the viewer also works out which tiles its view needs, from
+its position, zoom, layout and size, as Neuroglancer picks them: at each level from the
+coarsest down to the first whose voxels are no bigger than a screen pixel, the chunks each
+cross-section cuts. Those not served as the dataset is now, nor asked for, are not asked
+for yet: the coarsest first, nearest the centre first, 1500 at most. It is off by default,
+as a view just opened is boxed all over. `Viewer.viewport` is the viewer's size in pixels,
+1920 by 1080 unless a page showing it keeps it up to date; too big only adds boxes off
+screen. A rotated view, or one that displays other than space, has none. Not yet updated
+is drawn from what was served at the finest level in the minute before the change. Half a
+second keeps quick tiles, such as a stored chunk read, from flickering.
+
 ## Sharing on your network
 
 `chunkmirage serve` binds to all interfaces by default and prints URLs using the machine's
