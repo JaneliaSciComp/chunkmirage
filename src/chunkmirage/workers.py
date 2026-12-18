@@ -87,7 +87,8 @@ def work(
     the folder the server's has) holding the server's datasets, and compute what its clients
     asked for lately, ``threads`` chunks at a time, and, while none of those is left, up to
     ``ahead`` chunks around them on the threads that are idle; with none of those left
-    either, what the datasets' sources offer to prepare (``MultiscaleSource.prepare``). Runs until ``stop`` is set.
+    either, what the datasets' sources offer to prepare (``MultiscaleSource.prepare``).
+    Runs until ``stop`` is set.
 
     A dataset whose digest here is not the server's is left alone: its keys differ, so
     nothing computed here would be found there (a solve that was not shared, another
@@ -107,8 +108,7 @@ def work(
     computed = failed = prepared = 0
     left: dict[str, tuple] = {}  # name -> (its pipeline, what its source offers to prepare, not yet looked at)
     took: list[float] = []  # seconds each chunk took, since the last report
-    last_report = last_ready = time.monotonic()
-    said = 0
+    last_report = time.monotonic()
 
     def fetch() -> dict:
         req = urllib.request.Request(url.rstrip("/") + "/api/wanted")
@@ -124,19 +124,19 @@ def work(
             held.pop(name), agree.pop(name, None)
         pending = [d for d in datasets if held.get(d["name"]) != json.dumps(d["spec"], sort_keys=True)]
         while pending:  # one built on another is added after it, whatever order they came in
-            left = []
+            failed_now = []
             for d in pending:
                 try:
                     registry.add(d["name"], d["spec"])
                     held[d["name"]] = json.dumps(d["spec"], sort_keys=True)
                     log.info("worker %s: built %s", me, d["name"])
                 except Exception as e:  # noqa: BLE001
-                    left.append((d, e))
-            if len(left) == len(pending):
-                for d, e in left:
+                    failed_now.append((d, e))
+            if len(failed_now) == len(pending):
+                for d, e in failed_now:
                     log.warning("worker %s: could not build %s: %s", me, d["name"], e)
                 break
-            pending = [d for d, _ in left]
+            pending = [d for d, _ in failed_now]
         for d in datasets:
             p = registry.get(d["name"])
             same = p is not None and d["name"] in held and p.digest() == d["digest"]
@@ -249,12 +249,8 @@ def work(
                      len(todo) - len(taken), time.monotonic() - t_fetch)
         if time.monotonic() - last_report > 10 and took:
             done_now, took[:] = list(took), []
-            log.info("worker %s: %d chunks computed (%d failed) in all; the last %d took %.1f s each, %.1f s at most",
-                     me, computed, failed, len(done_now), sum(done_now) / len(done_now), max(done_now))
+            log.info("worker %s: %d chunks computed, %d prepared, %d failed in all; the last %d took %.1f s each",
+                     me, computed, prepared, failed, len(done_now), sum(done_now) / len(done_now))
             last_report = time.monotonic()
-        if prepared != said:
-            if time.monotonic() - last_ready > 10:
-                log.info("worker %s: %d prepared in all", me, prepared)
-                said, last_ready = prepared, time.monotonic()
         stop.wait(poll)
     pool.shutdown(wait=False, cancel_futures=True)

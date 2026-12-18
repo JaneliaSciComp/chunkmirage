@@ -308,7 +308,8 @@ class Viewer:
     ``queued``: with ``computing``, also box the tiles in view the browser has not asked for
     yet (``not asked for yet``); off by default, as a fresh view is boxed all over. The
     ``queued`` attribute turns it on and off; datasets named in the ``unboxed`` attribute (a
-    set) are left out of the boxes, as for ones only read from storage. ``share_view``: put the tiles of the layers shown on the
+    set) are left out of the boxes, as for ones only read from storage. ``share_view``: put
+    the tiles of the layers shown on the
     registry's list of chunks wanted (``tell_wanted``) whenever the view moves, and again every
     10 seconds while it stays, so workers helping the server (``chunkmirage work``) start on a
     new view whole rather than a few chunks at a time as the browser asks. The ``share_view``
