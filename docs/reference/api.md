@@ -34,6 +34,7 @@ are refused with 403 unless the app was made with `create_app(..., allow_code=Tr
 | `GET`    | `/api/cache`                           | cache stats |
 | `DELETE` | `/api/cache`                           | clear cache |
 | `GET`    | `/api/queue`                           | work waiting and running: chunk requests (`requests`) and each queue of expensive work (`refined blocks`, and `op <name>` for each op with `slots`), per level, with what was dropped because its clients left ([caching](../concepts/caching.md#order-of-work-and-requests-given-up-on)) |
+| `GET`    | `/api/wanted`                          | for [`chunkmirage work`](../concepts/caching.md#more-machines-chunkmirage-work): `datasets` (each `name`, `spec` and `digest`, one built on another after it) and `chunks`, the `[name, level, index]` requested in the last 20 seconds, newest first |
 | `GET`    | `/{name}/{format}/{path}`              | the spoofed dataset; see [Formats](../concepts/formats.md) |
 | `GET`    | `/{name}/@{digest}/{format}/{path}`    | same, with a cache-busting token |
 
@@ -48,6 +49,7 @@ are refused with 403 unless the app was made with `create_app(..., allow_code=Tr
   "chunk_shape": [64, 64, 64],       // optional; default: source chunk shape
   "mesh": {"kind": "surface", "threshold": 128, "lods": 1},  // optional: what the mesh frontend meshes (--mesh)
   "cache_source": true,              // cache raw chunks (stage 0)
+  "keep_source": false,              // keep them in --cache-dir too: for a source that computes (warp://, stitch://)
   "voxel_size": [8, 8, 8],           // optional overrides of what the source reports
   "units": ["nm", "nm", "nm"],
   "axes": ["z", "y", "x"],

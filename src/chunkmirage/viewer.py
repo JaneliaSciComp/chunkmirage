@@ -142,6 +142,20 @@ def view_tiles(registry: DatasetRegistry, names, view: Mapping) -> list[tuple[st
     return [t[2:] for t in tiles]
 
 
+def tell_wanted(registry: DatasetRegistry, names, view: Mapping) -> int:
+    """Put the tiles of the datasets ``names`` in ``view`` (as ``tile_states`` takes one) on
+    ``registry.wanted``, the list workers take chunks from (``chunkmirage.workers``), as if a
+    client had asked for them. A browser asks a server for a few chunks at a time (six over
+    HTTP/1.1), so on a new view workers would otherwise see only those few and wait for the
+    rest as the browser does; told the whole view, they start on all of it at once. The
+    coarsest levels and those nearest the position go on last, as the newest, which workers
+    take first. Returns how many."""
+    tiles = view_tiles(registry, names, view)
+    for name, level, index in reversed(tiles):
+        registry.wanted.add(name, level, index)
+    return len(tiles)
+
+
 def tile_states(
     registry: DatasetRegistry,
     names=None,
@@ -165,7 +179,9 @@ def tile_states(
       for ``stale_for`` seconds after the change: a tile the view has left is never asked
       for again.
     - ``not asked for yet``: in ``view`` and not served as the dataset is now, nor asked
-      for: queued in the browser, which sends a server a few requests at a time. ``view``
+      for: queued in the browser, which sends a server a few requests at a time. One the
+      dataset is making chunks at all the same (computed ahead of its request) is
+      ``computing``. ``view``
       is what a Neuroglancer viewer shows: ``at``, its position in metres by spatial axis;
       ``pixel``, a screen pixel in metres; ``display``, its displayed axes; ``planes``, the
       cross-sections shown, each ``((axis across, axis down), (half width, half height))``
@@ -256,7 +272,9 @@ def tile_states(
                 continue
             c = _corners(infos[level], p.levels[level].chunk_box(index))
             if c is not None:
-                queued.append({"name": name, "level": level, "index": index, "state": "not asked for yet",
+                # made ahead of the request for it (``Viewer``'s ``compute_view``): under way
+                state = "computing" if any(_overlap(c, b) for b in made(name, p)) else "not asked for yet"
+                queued.append({"name": name, "level": level, "index": index, "state": state,
                                "lo": c[0], "hi": c[1]})
     at = {k: v * 1e9 for k, v in view["at"].items()}
 
@@ -290,8 +308,16 @@ class Viewer:
     ``queued``: with ``computing``, also box the tiles in view the browser has not asked for
     yet (``not asked for yet``); off by default, as a fresh view is boxed all over. The
     ``queued`` attribute turns it on and off; datasets named in the ``unboxed`` attribute (a
-    set) are left out of the boxes, as for ones only read from storage. ``viewport`` is the
-    viewer's size on screen in
+    set) are left out of the boxes, as for ones only read from storage. ``share_view``: put the tiles of the layers shown on the
+    registry's list of chunks wanted (``tell_wanted``) whenever the view moves, and again every
+    10 seconds while it stays, so workers helping the server (``chunkmirage work``) start on a
+    new view whole rather than a few chunks at a time as the browser asks. The ``share_view``
+    attribute turns it on and off. ``compute_view``: compute the tiles in view here, that many
+    at a time, as soon as the view moves, rather than as the browser asks for them, six at a
+    time: a source that computes many chunks' work together, in batches,
+    gets the whole view at once, and the browser's requests find the chunks made or
+    under way. Tiles of a view left before they started are dropped. 0 (the default): off; the
+    ``compute_view`` attribute changes it. ``viewport`` is the viewer's size on screen in
     pixels, which says which tiles are in view; a page showing the viewer can keep it up to
     date. Too big only adds boxes off screen.
     """
@@ -308,6 +334,8 @@ class Viewer:
         public_host: str | None = None,
         computing: float | None = None,
         queued: bool = False,
+        share_view: bool = False,
+        compute_view: int = 0,
     ):
         import neuroglancer
 
@@ -338,6 +366,14 @@ class Viewer:
         if computing is not None:
             threading.Thread(target=self._watch_computing, args=(float(computing),), daemon=True,
                              name="chunkmirage-computing").start()
+        #: put the tiles in view on the wanted list (``share_view``); can be changed at any time
+        self.share_view = share_view
+        #: compute the tiles in view here, this many at a time (``compute_view``); 0: off
+        self.compute_view = int(compute_view)
+        self._view_round = 0  # the view being computed: tiles of an older one are dropped
+        self._view_pool = None
+        self._made_ahead: set = set()  # (name, digest, level, index) computed by compute_view
+        threading.Thread(target=self._share_view, daemon=True, name="chunkmirage-share-view").start()
 
     # --- public -----------------------------------------------------------------------
     @property
@@ -432,6 +468,9 @@ class Viewer:
 
     def close(self) -> None:
         self._stop.set()
+        self._view_round += 1
+        if self._view_pool is not None:
+            self._view_pool.shutdown(wait=False, cancel_futures=True)
         self._unsubscribe()
         if self.registry.viewer_url == self.url:
             self.registry.viewer_url = None
@@ -459,8 +498,12 @@ class Viewer:
                     continue
                 names = [layer.name for layer in state.layers
                          if layer.name != COMPUTING and layer.visible and layer.name not in self.unboxed]
-                tiles = tile_states(self.registry, names, min_seconds, self._changed,
-                                    view=self._view(state) if self.queued else None)
+                # tiles made ahead of their request (compute_view) are never asked for while they
+                # are made: only the view says they are under way, so it is given then too
+                ahead = self.queued or self.compute_view
+                tiles = tile_states(self.registry, names, min_seconds, self._changed, view=self._view(state) if ahead else None)
+                if not self.queued:
+                    tiles = [t for t in tiles if t["state"] != "not asked for yet"]
                 counts: dict[str, dict] = {}
                 for t in tiles:
                     entry = counts.setdefault(t["name"], {"name": t["name"], "color": self.color(t["name"])} | dict.fromkeys(STATES, 0))
@@ -484,11 +527,41 @@ class Viewer:
             except Exception:  # never the end of the watch: the next round tries again
                 log.debug("drawing the tiles under way failed", exc_info=True)
 
+    def _share_view(self, period: float = 0.5, again: float = 10.0) -> None:
+        """Every ``period`` seconds, the layers shown's tiles in view on the wanted list when
+        the view or a dataset changed, or ``again`` seconds after they last went on (it keeps
+        what was asked for that many seconds; ``Wanted``)."""
+        last, told = None, 0.0
+        while not self._stop.wait(period):
+            if not self.share_view and not self.compute_view:
+                last = None
+                continue
+            try:
+                state = self.viewer.state
+                view = self._view(state)
+                if view is None:
+                    continue
+                names = [layer.name for layer in state.layers if layer.name != COMPUTING and layer.visible]
+                pipelines = [(n, self.registry.get(n)) for n in names]
+                key = repr((view, [(n, p.digest()) for n, p in pipelines if p is not None]))
+                now = time.monotonic()
+                if key == last and now - told < again:
+                    continue
+                shown = [n for n, p in pipelines if p is not None]
+                if self.share_view:
+                    tell_wanted(self.registry, shown, view)
+                if self.compute_view and key != last:
+                    self._compute_view(view_tiles(self.registry, shown, view))
+                last, told = key, now
+            except Exception:  # never the end of the watch: the next round tries again
+                log.debug("telling workers the view failed", exc_info=True)
+
     def view_ready(self) -> list[dict]:
         """How much of the view is made: per dataset shown (but the ``unboxed``), its
         ``name`` and ``color``, the ``total`` of its tiles in view and how many are ``ready``:
-        served as the dataset is now, or in its cache. Empty for a view that cannot be
-        followed."""
+        served as the dataset is now, in its cache, or made here ahead of its request
+        (``compute_view``). Empty for
+        a view that cannot be followed."""
         state = self.viewer.state
         view = self._view(state)
         if view is None:
@@ -505,9 +578,39 @@ class Viewer:
             ready = sum(
                 1 for _, level, index in tiles
                 if served.get((name, level, index), (None,))[0] == digest or p.levels[level].in_cache(index)
+                or (name, digest, level, index) in self._made_ahead
             )
             out.append({"name": name, "color": self.color(name), "total": len(tiles), "ready": ready})
         return out
+
+    def _compute_view(self, tiles) -> None:
+        """Start on ``tiles`` here, ``compute_view`` at a time, in the order given; those of
+        the view before that have not started are dropped."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        if self._view_pool is None or self._view_pool._max_workers != self.compute_view:
+            if self._view_pool is not None:
+                self._view_pool.shutdown(wait=False, cancel_futures=True)
+            self._view_pool = ThreadPoolExecutor(self.compute_view, thread_name_prefix="chunkmirage-view")
+        self._view_round += 1
+        mine = self._view_round
+
+        def one(name, level, index):
+            p = self.registry.get(name)
+            if mine != self._view_round or p is None or level >= len(p.levels):
+                return
+            try:
+                p.chunk(level, index)
+                if len(self._made_ahead) > 100_000:
+                    self._made_ahead.clear()
+                self._made_ahead.add((name, p.digest(), level, index))
+            except Exception:  # the request for it reports it
+                log.debug("computing %s level %d chunk %s ahead failed", name, level, index, exc_info=True)
+
+        for name, level, index in tiles:
+            p = self.registry.get(name)
+            if p is not None and not p.levels[level].in_cache(index):
+                self._view_pool.submit(one, name, level, index)
 
     def _view(self, s) -> dict | None:
         """What the viewer shows now, as ``tile_states`` takes it: ``None`` for a view it

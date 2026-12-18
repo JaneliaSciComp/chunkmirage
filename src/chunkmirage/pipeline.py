@@ -32,6 +32,13 @@ class PipelineSpec(BaseModel):
     ops: list[dict[str, Any]] = Field(default_factory=list)
     chunk_shape: list[int] | None = None
     cache_source: bool = True
+    keep_source: bool = Field(
+        False,
+        description="Keep the source's chunks (stage 0) in the cache's folder too, if it has one, "
+        "as the output of cached ops is: for a source that computes (warp://, stitch://), "
+        "whose chunks are then made by one of the processes sharing the folder and "
+        "read by the rest. Not for a stored source: its chunks are on disk already.",
+    )
     voxel_size: list[float] | None = None
     units: list[str] | None = None
     axes: list[str] | None = None
@@ -149,7 +156,11 @@ def keep_levels(source: MultiscaleSource, levels: list[int]) -> MultiscaleSource
     if not levels or levels != sorted(set(levels)) or not 0 <= levels[0] <= levels[-1] < len(source):
         raise ValueError(f"levels {levels}: distinct levels of the source's {len(source)}, finest first")
     return MultiscaleSource(
-        [source.levels[i] for i in levels], name=source.name, shader=source.shader, cached=source.cached
+        [source.levels[i] for i in levels],
+        name=source.name,
+        shader=source.shader,
+        cached=source.cached,
+        prepare=source.prepare,
     )
 
 
@@ -167,7 +178,7 @@ def select_axes(source: MultiscaleSource, select: dict[str, int]) -> MultiscaleS
             raise ValueError(f"select {name}={index}: the {name} axis has {info.shape[a]} entries")
         pinned[a] = int(index)
     levels = [SelectSource(lvl, pinned) for lvl in source.levels]
-    return MultiscaleSource(levels, name=source.name, cached=source.cached)
+    return MultiscaleSource(levels, name=source.name, cached=source.cached, prepare=source.prepare)
 
 
 def _queue_for(ops: Sequence[Op]) -> demand.Queue | None:
@@ -246,6 +257,8 @@ def _fused_stage(
     info = info.with_(chunk_shape=info.shape[: info.ndim - kept] + _output_chunks(prev_info, info, scale, keep_chunks))
     fused.input_box(prev_info, info.chunk_box((0,) * info.ndim), lead, total_halo, scale)  # whole voxels, or why not
     first = ops[0].for_level(info) if ops else None
+    # an op whose output is cached is slow enough to keep in the cache's folder too, if it has one
+    keep = bool(ops) and ops[-1].cached
     overlap = first.overlap_for(kept) if first is not None else (0,) * kept
     if any(overlap) and len(ops) > 1:
         raise ValueError(f"op {ops[0].name!r} has an overlap: it must be a stage of its own")
@@ -276,7 +289,7 @@ def _fused_stage(
         return prev, lambda idx: fused.input_box(prev_info, box_of(idx), lead, total_halo, scale)
 
     if not any(overlap):
-        stage = ChunkedSource(info, lambda idx: compute(info.chunk_box(idx), idx, key), cache, key)
+        stage = ChunkedSource(info, lambda idx: compute(info.chunk_box(idx), idx, key), cache, key, keep)
         stage.reads = reads(info.chunk_box)
         return stage
     # the blocks, chunk plus overlap, each from its inputs alone; the chunk is their blend.
@@ -297,9 +310,10 @@ def _fused_stage(
         bkey,
         offset=offset,
         blend=blend,
+        keep=keep,
     )
     blocks.reads = reads(blocks.chunk_box)
-    stage = ChunkedSource(info, lambda idx: blocks.read(info.chunk_box(idx)), cache, key)
+    stage = ChunkedSource(info, lambda idx: blocks.read(info.chunk_box(idx)), cache, key, keep)
     stage.blocks = blocks
     stage.reads = blocks, info.chunk_box
     return stage
@@ -384,6 +398,7 @@ class Pipeline:
         cache: LRUCache | None = None,
         chunk_shape: Sequence[int] | None = None,
         cache_source: bool = True,
+        keep_source: bool = False,
         spec: PipelineSpec | None = None,
         padding: str = "edge",
         input_level: str = "resample",
@@ -403,9 +418,11 @@ class Pipeline:
             cache_source = False
         self.spec = spec
         self.padding = padding
+        self.keep_source = bool(keep_source and cache_source)
         self._options = {
             "chunk_shape": chunk_shape,
             "cache_source": cache_source,
+            "keep_source": keep_source,
             "padding": padding,
             "input_level": input_level,
             "level_rtol": level_rtol,
@@ -482,6 +499,7 @@ class Pipeline:
             lambda idx, raw=raw, cs=cs: raw.read(raw.info.with_(chunk_shape=cs).chunk_box(idx)),
             self.cache if cache_source else None,
             f"raw:{h}",
+            self.keep_source,
         )
         stage.reads = raw, stage.chunk_box
         return stage, h
@@ -552,6 +570,7 @@ class Pipeline:
             cache=cache,
             chunk_shape=spec.chunk_shape,
             cache_source=spec.cache_source,
+            keep_source=spec.keep_source,
             spec=spec,
             padding=spec.padding,
             input_level=spec.input_level,

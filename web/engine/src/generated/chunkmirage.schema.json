@@ -549,6 +549,11 @@
           "default": true,
           "type": "boolean"
         },
+        "keep_source": {
+          "default": false,
+          "description": "Keep the source's chunks (stage 0) in the cache's folder too, if it has one, as the output of cached ops is: for a source that computes (warp://, stitch://), whose chunks are then made by one of the processes sharing the folder and read by the rest. Not for a stored source: its chunks are on disk already.",
+          "type": "boolean"
+        },
         "voxel_size": {
           "anyOf": [
             {

@@ -104,11 +104,15 @@ class ChunkedSource(Source):
         compute_chunk: Callable[[tuple[int, ...]], np.ndarray],
         cache: LRUCache | None,
         key: str,
+        keep: bool = False,
     ):
         self._info = info
         self._compute = compute_chunk
         self._cache = cache
         self._key = key
+        #: kept in the cache's folder too, if it has one (``LRUCache.disk``): a stage slow
+        #: enough to be worth it, whose key means the same in every process
+        self.keep = keep
         #: the overlapping blocks this stage is blended from, if any (an op with ``overlap``)
         self.blocks: BlockSource | None = None
         #: what computing a chunk reads, if said: the source and the box of it for a chunk's
@@ -122,9 +126,14 @@ class ChunkedSource(Source):
         # stage may compute one chunk for two at once), for ``computing``
         self._busy: dict[tuple[int, ...], list] = {}
 
+    @property
+    def info(self) -> ArrayInfo:
+        return self._info
+
     def computing(self) -> list[tuple[tuple[int, ...], float]]:
         """The chunks being computed now, each with the seconds since it began: where the
-        work is, for a viewer to show."""
+        work is, for a viewer to show. A chunk waited for in another process sharing the
+        cache's folder counts too."""
         now = time.monotonic()
         with self._inflight_lock:
             return [(index, now - began) for index, (began, _) in self._busy.items()]
@@ -142,10 +151,6 @@ class ChunkedSource(Source):
                 if entry[1] == 0 and self._busy.get(index) is entry:
                     del self._busy[index]
 
-    @property
-    def info(self) -> ArrayInfo:
-        return self._info
-
     def cache_key(self) -> str:
         return self._key
 
@@ -157,6 +162,12 @@ class ChunkedSource(Source):
     def in_cache(self, index: Sequence[int]) -> bool:
         """Whether chunk ``index`` is held in the cache now (computed, and not evicted)."""
         return self._cache is not None and (self._key, tuple(int(i) for i in index)) in self._cache
+
+    def elsewhere(self, index: Sequence[int]) -> bool:
+        """Whether chunk ``index`` is in the cache's folder, or being computed for it by some
+        process (a kept stage of a cache with a folder; else ``False``)."""
+        disk = self._cache.disk if self._cache is not None and self.keep else None
+        return disk is not None and disk.has_or_claimed((self._key, tuple(int(i) for i in index)))
 
     def chunk_box(self, index: Sequence[int]) -> Box:
         """What chunk ``index`` covers: ``compute_chunk`` returns an array of its shape."""
@@ -191,8 +202,12 @@ class ChunkedSource(Source):
                     event.wait()
                 continue  # the owner has cached it (or failed); re-check the cache
             try:
+                disk = self._cache.disk if self.keep else None
                 with self._working(index):
-                    data = self._compute_checked(index)
+                    if disk is None:
+                        data = self._compute_checked(index)
+                    else:  # made once among the processes sharing the folder
+                        data = disk.compute((self._key, index), partial(self._compute_checked, index))
                 self._cache.put((self._key, index), data)
                 return data
             finally:
@@ -286,8 +301,9 @@ class BlockSource(ChunkedSource):
         key: str,
         offset: Sequence[int] | None = None,
         blend: str = "tent",
+        keep: bool = False,
     ):
-        super().__init__(info, compute_block, cache, key)
+        super().__init__(info, compute_block, cache, key, keep)
         self.overlap = tuple(int(o) for o in overlap)
         self.offset = tuple(int(o) for o in offset) if offset is not None else (0,) * len(self.overlap)
         if len(self.offset) != len(self.overlap):
@@ -375,10 +391,19 @@ class MultiscaleSource:
     a shader channel), for sources whose channels mean something particular. ``cached``
     says a pipeline should keep no copy of the levels' chunks in a stage of its own: they
     are cached stages already (another dataset's, ``dataset://``), or must be read afresh
-    each time (``coverage://``)."""
+    each time (``coverage://``). ``prepare``, if given, is called for the work that makes
+    the levels' chunks cheaper and can be done before any is asked for (fits they
+    all draw on, say): it returns ``(key, make)`` pairs, ``key`` the one ``make()`` keeps its result
+    under in the cache's folder. A worker with nothing asked of it does them
+    (``chunkmirage.workers``)."""
 
     def __init__(
-        self, levels: Sequence[Source], name: str = "", shader: str | None = None, cached: bool = False
+        self,
+        levels: Sequence[Source],
+        name: str = "",
+        shader: str | None = None,
+        cached: bool = False,
+        prepare=None,
     ):
         if not levels:
             raise ValueError("need at least one level")
@@ -386,6 +411,7 @@ class MultiscaleSource:
         self.name = name
         self.shader = shader
         self.cached = cached
+        self.prepare = prepare
 
     def __len__(self) -> int:
         return len(self.levels)

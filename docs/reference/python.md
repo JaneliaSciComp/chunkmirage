@@ -25,6 +25,8 @@
 ::: chunkmirage.core.ArrayInfo
 ::: chunkmirage.core.Box
 ::: chunkmirage.cache.LRUCache
+::: chunkmirage.cache.DiskCache
+::: chunkmirage.workers.work
 ::: chunkmirage.demand.Claim
 ::: chunkmirage.demand.Cancelled
 ::: chunkmirage.demand.claimed

@@ -15,9 +15,12 @@ describe shipped features as future work.
    [formats](concepts/formats.md#a-dataset-written-to-a-store-python-and-the-command-line)),
    and in the browser into a folder the visitor picks or memory, its chunks computed in the
    background behind the viewer's
-   ([formats](concepts/formats.md#a-region-written-to-a-store-browser-engine)). The cache on
-   disk itself, in either engine, its sharing across workers and the filler that grows it
-   from what is browsed are still to do.)
+   ([formats](concepts/formats.md#a-region-written-to-a-store-browser-engine)). The server's
+   cache has a folder kept between runs and shared between machines, and `chunkmirage
+   work` fills it around what is browsed
+   ([caching](concepts/caching.md#a-folder-kept-between-runs-and-shared-between-machines)).
+   Still to do: that folder as a zarr a viewer can open, and the same in the browser
+   engine.)
 2. **Lazy-compute story for non-viewer clients.** Demonstrate dask/tensorstore reading a
    served pipeline and running downstream analysis with no intermediate written. (The
    read itself is shown in [getting started](getting-started.md#read-the-result-from-python-instead-of-a-viewer);

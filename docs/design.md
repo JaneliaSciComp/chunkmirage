@@ -715,9 +715,18 @@ TypeScript, which the page's build compiles. What such a page gets, in the order
 * **Laptop**: `chunkmirage serve … --port 8000`, open the printed link.
 * **Cluster GPU node**: same, with `--public-url` pointing at an SSH tunnel or reverse
   proxy (cellmap-flow's setup).
-* **Multi-user / shared cache**: put the cache in a real zarr store on local SSD (planned
-  `DiskCache`, opt-in and off by default), so workers share it and the cache doubles as a
-  partially materialized output dataset. "Browse to materialize" falls out naturally.
+* **Several machines**: one server and any number of `chunkmirage work` processes share a
+  folder (`--cache-dir`, `DiskCache`, off by default). Nothing routes requests: each
+  process is a whole pipeline, a kept stage's chunk is computed by whichever claims it
+  first (a file created exclusively) and read by the rest, and a source that solves when
+  it opens can write the solve once (`DiskCache.remember`) so all of them build the same
+  keys. Work is divided at the expensive stage, not at the output chunk, since
+  neighbouring output chunks share most of what they are computed from; workers pull what
+  the server's clients asked for, so machines that differ, start late or never start
+  change the speed and nothing else
+  ([caching](concepts/caching.md#a-folder-kept-between-runs-and-shared-between-machines)).
+  The folder holds one file per chunk in a layout of its own; making it a store a viewer
+  can open is on the [roadmap](roadmap.md).
 * **Inside an application**: an application mounts the app in its own
   (`Mount("/prefix", create_app(...))`), or starts `chunkmirage serve` with
   `--ready-file` and its plugins installed; see the [API](reference/api.md#mounted-in-another-app).

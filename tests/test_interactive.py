@@ -242,10 +242,18 @@ def test_tiles_under_way_are_reported_and_drawn(registry):
     queued = tile_states(registry, ["thr"], view=view)
     assert {(t["level"], t["state"]) for t in queued} == {(lv, "not asked for yet") for lv in range(1, len(p.levels))}
     assert all(t["index"] == (0,) * info.ndim for t in queued)
+    # the view told to workers: its tiles on the wanted list, the coarsest the newest
+    from chunkmirage.viewer import tell_wanted
+    from chunkmirage.workers import Wanted
+
+    registry.wanted = Wanted()
+    told = tell_wanted(registry, ["thr"], view)
+    wanted = registry.wanted.recent()
+    assert told == len(wanted) and {lv for _, lv, _ in wanted} == set(range(len(p.levels)))
+    assert wanted[0][1] == len(p.levels) - 1
     from chunkmirage.viewer import view_tiles
 
-    in_view = view_tiles(registry, ["thr"], view)  # every level's tile there, the coarsest first
-    assert [lv for _, lv, _ in in_view] == sorted(range(len(p.levels)), reverse=True)
+    assert view_tiles(registry, ["thr"], view) == wanted  # the coarsest first
     view["pixel"] *= 4
     assert 0 not in {t["level"] for t in tile_states(registry, ["thr"], view=view)}
 
@@ -269,5 +277,12 @@ def test_tiles_under_way_are_reported_and_drawn(registry):
         assert set(ready) == {"raw", "thr"} and all(0 <= r["ready"] <= r["total"] for r in ready.values())
         v.unboxed = {"raw"}
         assert [r["name"] for r in v.view_ready()] == ["thr"]
+        # the view computed here, ahead of the browser: each of its tiles asked of the pipeline
+        v.compute_view = 4
+        todo, made = view_tiles(registry, ["thr"], view), []
+        p.chunk = lambda level, index: made.append(("thr", level, tuple(index)))
+        v._compute_view(todo)
+        v._view_pool.shutdown(wait=True)
+        assert todo and sorted(made) == sorted(todo)
     finally:
         v.close()

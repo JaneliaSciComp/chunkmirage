@@ -6,6 +6,21 @@ and a release that breaks it says so here.
 
 ## Unreleased
 
+### Serving
+
+- **Added:** `serve --cache-dir FOLDER` keeps the chunks of cached ops in a folder as well
+  as in RAM: a restarted server reads them, and servers given the same folder compute each
+  chunk once among them (a claim file per chunk). `--cache-dir-gb` bounds it. In Python,
+  `LRUCache(disk=DiskCache(folder))`. A spec's `keep_source` keeps a dataset's source
+  chunks there too, for a source that computes.
+- **Added:** `chunkmirage work URL --cache-dir FOLDER` helps a server from another machine:
+  it computes the chunks the server's clients ask for (`GET /api/wanted`) and those around
+  them into the folder. No worker is needed, and they may start or stop at any time.
+- **Added:** for sources of your own: `registry.cache.disk` (`DiskCache.compute` for an
+  array made once among the processes sharing the folder, `DiskCache.remember` for any
+  picklable object, such as a solve), and `MultiscaleSource(..., prepare=...)`, work an
+  idle worker does ahead of any request.
+
 ### Python viewer
 
 - **Added:** `Viewer(registry, url, computing=0.5)` shows where the server is working: an
@@ -18,6 +33,11 @@ and a release that breaks it says so here.
   stage is computing now, and `DatasetRegistry.tiles` the chunk requests open and the digest
   each chunk was last served at. See
   [interactivity](docs/concepts/interactivity.md#seeing-where-the-server-is-working).
+- **Added:** `Viewer(..., share_view=True)` puts every tile its view needs on the server's
+  list of chunks wanted as soon as the view moves, so workers start on a new view whole
+  rather than a few chunks at a time as the browser asks. `Viewer(..., compute_view=32)`
+  has the server itself start on the view's tiles, that many at a time and the coarsest
+  first, with or without workers.
 
 ## 0.1.0a9 (2026-12-16)
 

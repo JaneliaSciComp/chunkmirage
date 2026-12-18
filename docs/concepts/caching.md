@@ -36,9 +36,9 @@ chain for stages worth keeping (inference), not a speed knob to sprinkle on filt
 
 In RAM, inside the server process: a Python dict of decoded numpy chunk arrays with
 byte-bounded LRU eviction ([`chunkmirage.cache.LRUCache`](../reference/python.md)).
-Default budget is 2 GB (`--cache-gb`). It disappears on exit, and each uvicorn worker has
-its own copy. A disk-backed cache that persists and is shared across workers is on the
-[roadmap](../roadmap.md).
+Default budget is 2 GB (`--cache-gb`). It disappears on exit, and each process has its own
+copy; [a folder](#a-folder-kept-between-runs-and-shared-between-machines) keeps the expensive
+stages beyond that.
 
 Separately, tensorstore keeps its own in-RAM cache of *decoded source chunks*
 (`--source-cache-gb`, default 0.5 GB), one pool for the whole process: every source it
@@ -50,6 +50,78 @@ directly rather than through the stage cache above. On a local zlib zarr, readin
 again from the pool takes 1 to 2 ms against 30 ms decoding it, and a second open of the
 store in its own context would decode it again. Opened from Python with `open_source`
 alone, sources get no pool (`cache_bytes=0`); pass `cache_bytes` to have one.
+
+## A folder, kept between runs and shared between machines
+
+`--cache-dir FOLDER` (in Python, `LRUCache(disk=DiskCache(folder))`) keeps the stages worth
+keeping in a folder as well as in RAM: the output of every op with `cache=True`. Raw source
+chunks and the pyramid levels made by downsampling are not kept: they are cheaper to make
+again than to store twice; `"keep_source": true` in a spec keeps that dataset's source
+chunks too, for a source that computes (`warp://`, `stitch://`, one of your own), so that a
+chunk one process resampled is read by the rest. Off by default.
+
+- **Between runs.** A chunk missing from RAM is read from the folder before it is computed,
+  so a restarted server serves what the last one computed.
+- **Between processes.** Any number of servers, on one machine or many, may be given the
+  same folder. Before computing a kept chunk a process creates a claim file for it; the
+  others, finding the claim, wait for the chunk instead of computing it. Each chunk is
+  computed once among them. Files are written whole (a temporary file, renamed), so a
+  reader never sees half of one.
+- **A process that dies** leaves its claim behind; after two minutes another takes it over.
+  A computation that fails removes its claim, and the next process to want the chunk
+  computes it.
+- **A source of your own can use the folder.** `registry.cache.disk` is the `DiskCache`, or
+  `None` without `--cache-dir`. `disk.compute(key, make)` returns the array kept under
+  `key`, made by one process and read by the rest; `disk.remember(kind, key, make)` does
+  the same for any picklable object, such as what a source solves when it opens: two runs
+  of a solver differ slightly and chunks from two solves would not meet, so the first
+  process to open the dataset solves and the rest load it.
+- **Keys must mean the same everywhere.** They do for stored sources and for ops, whose
+  keys are digests of URLs and parameters. A source of your own must return a `cache_key`
+  that does not depend on the process (the default uses `id()`, and is never found again).
+- **Size.** `--cache-dir-gb` bounds the folder: whole stage folders go, the one written
+  longest ago first. A changed parameter is a new stage folder, so old settings are what
+  is dropped. Without it the folder grows.
+- **Layout.** `chunks/<digest of the stage key>/<index>.npz`, one compressed file per
+  chunk, and `objects/<kind>/<digest>.pkl` for what `remember` keeps. Those are pickles: use a
+  folder only you and people you trust can write. It is a cache, not a dataset a viewer
+  can open; `chunkmirage materialize` writes one of those.
+
+### More machines: `chunkmirage work`
+
+A server computes everything itself. `chunkmirage work URL --cache-dir FOLDER`, run on any
+other machine that sees the folder, helps it: it asks the server which chunks its clients
+requested in the last 20 seconds (`GET /api/wanted`), builds the same datasets from the
+specs that come with the answer, and computes those chunks and the ones around them.
+What it computes lands in the folder, where the server finds it.
+
+- **Nothing is routed, and no worker is required.** With none, the server works as it does
+  alone. A worker may start late, stop, or never come: only the speed changes. Start as
+  many as there are machines; they need not be alike (one with a GPU, one without).
+- **They split the work by claim.** Two processes wanting the same kept chunk never both
+  compute it.
+- **The server leaves them work.** While a worker is asking, the server claims two chunks
+  at a time, not every chunk it is asked for; the rest stay unclaimed for the workers, and
+  the server reads them from the folder as they land. (A server claiming as many as it had
+  cores computed most of a view itself and was too busy to answer its workers.)
+- **Workers take different chunks.** A worker marks the chunk it starts on in the folder,
+  and the others skip it.
+- **Around the view.** `--ahead N` (2) also computes chunks up to N away from those asked
+  for, along the axes the requests spread over: a view of one plane asks along two axes,
+  and so does the filling. Those are computed only while nothing asked for is left, and
+  never on every thread, so the next chunk asked for starts at once. With none of those
+  left either, a worker does what the datasets' sources offer to prepare
+  (`MultiscaleSource(..., prepare=...)`, a function returning `(key, make)` pairs): work
+  its chunks all draw on, done in the background, so a chunk asked for later is cheap. A
+  client that is not a viewer (dask, a script) is helped the same way.
+- **A viewer can tell them the whole view.** A browser asks a server for a few chunks at a
+  time (six over HTTP/1.1), so on a new view the workers see only those few. A Python viewer
+  given `share_view=True` puts every tile its view needs on the list as soon as the view moves
+  ([how it finds them](interactivity.md)), and the workers start on all of it at once.
+- **Same code, same folder.** A worker whose dataset has another digest than the server's
+  (another version, a solve not shared) leaves that dataset alone and says so.
+- Starting the workers (a scheduler's jobs, their queues) is yours to do; a worker needs
+  the server's URL and the folder.
 
 ## Who caches what
 

@@ -187,6 +187,20 @@ screen. A rotated view, or one that displays other than space, has none. Not yet
 is drawn from what was served at the finest level in the minute before the change. Half a
 second keeps quick tiles, such as a stored chunk read, from flickering.
 
+The same tiles can go to [workers](caching.md#more-machines-chunkmirage-work):
+`Viewer(..., share_view=True)` (or its `share_view` attribute) puts every tile its view
+needs on the server's list of chunks wanted as soon as the view moves, and again every 10
+seconds while it stays, coarsest and most central last so workers take them first
+(`viewer.tell_wanted`). Otherwise workers hear of a new view only as the browser asks, a
+few chunks at a time, and wait for the rest as it does.
+
+`Viewer(..., compute_view=32)` (or its `compute_view` attribute) has the server itself start
+on the view's tiles, that many at a time and the coarsest first, as soon as the view moves,
+with or without workers. The browser's requests, six at a time, then find each chunk made or
+under way. It pays where chunks share work that is done together, in batches: asked six chunks at a
+time the batches stay small. Tiles of a view left
+before they started are dropped.
+
 ## Sharing on your network
 
 `chunkmirage serve` binds to all interfaces by default and prints URLs using the machine's
