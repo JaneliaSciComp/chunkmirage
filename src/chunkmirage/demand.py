@@ -177,6 +177,21 @@ _pool: ThreadPoolExecutor | None = None
 _pool_lock = threading.Lock()
 
 
+_blas_limited = False
+
+
+def one_blas_thread() -> None:
+    """Keep the process's BLAS to one thread per call, once: a process that computes chunks
+    on many threads has its parallelism there, and the threads BLAS starts for a product in
+    each of them fight them (a three-field ``warp://`` read took ten times as long)."""
+    global _blas_limited
+    if not _blas_limited:
+        from threadpoolctl import threadpool_limits
+
+        threadpool_limits(1, user_api="blas")
+        _blas_limited = True
+
+
 def set_gather_threads(n: int) -> None:
     """How many threads :func:`gather` computes on (default a thread per core, at least 4);
     1 computes everything in the thread that asks."""

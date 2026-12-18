@@ -90,6 +90,16 @@ def frontends_for(compressor: str):
     return {n: get_frontend(n, compressor=compressor) if n in ("zarr", "zarr3") else get_frontend(n) for n in FRONTENDS}
 
 
+def _cache(cache_gb: float, cache_dir: str | None, cache_dir_gb: float = 0.0):
+    """The chunk cache, with the folder its kept stages are shared through if one is given."""
+    from chunkmirage.cache import DiskCache, LRUCache
+
+    disk = None
+    if cache_dir:
+        disk = DiskCache(cache_dir, int(cache_dir_gb * 1024**3) if cache_dir_gb else None)
+    return LRUCache(int(cache_gb * 1024**3), disk=disk)
+
+
 def build_registry(
     source: str,
     name: str,
@@ -102,9 +112,10 @@ def build_registry(
     select: str | None = None,
     mesh: str | None = None,
     axes_order: str = "stored",
+    cache_dir: str | None = None,
+    cache_dir_gb: float = 0.0,
 ):
     """Build the registry the CLI serves (separated from `serve` so it can be tested)."""
-    from chunkmirage.cache import LRUCache
     from chunkmirage.pipeline import PipelineSpec
     from chunkmirage.server import DatasetRegistry
 
@@ -113,9 +124,7 @@ def build_registry(
     if select:
         pinned = {k.strip(): int(v) for k, _, v in (kv.partition("=") for kv in select.split(","))}
     order = [a.strip() for a in axes_order.split(",")] if "," in axes_order else axes_order
-    registry = DatasetRegistry(
-        LRUCache(int(cache_gb * 1024**3)), source_cache_bytes=int(source_cache_gb * 1024**3)
-    )
+    registry = DatasetRegistry(_cache(cache_gb, cache_dir, cache_dir_gb), source_cache_bytes=int(source_cache_gb * 1024**3))
     if raw:
         raw_name = "raw" if name != "raw" else "source"
         registry.add(
@@ -207,6 +216,13 @@ def serve(
         "http(s)://localhost:<port> when binding 127.0.0.1, else the address bound",
     ),
     cache_gb: float = typer.Option(2.0, help="in-process chunk cache size (0: no cache)"),
+    cache_dir: str | None = typer.Option(
+        None,
+        help="a folder where the chunks of cached ops "
+        "are kept between runs, and shared with every server and `chunkmirage work` given the "
+        "same folder: each chunk is computed by one of them",
+    ),
+    cache_dir_gb: float = typer.Option(0.0, help="bound on --cache-dir: the stages written longest ago go first (0: none)"),
     compressor: str = typer.Option(
         "blosc",
         help="how zarr v2 and v3 chunks are compressed: blosc (zstd with byte shuffle, the "
@@ -286,6 +302,8 @@ def serve(
         raw=raw,
         cache_gb=cache_gb,
         source_cache_gb=source_cache_gb,
+        cache_dir=cache_dir,
+        cache_dir_gb=cache_dir_gb,
         select=select,
         mesh=mesh,
         axes_order=axes_order,
@@ -475,6 +493,39 @@ def inspect(source: str):
             f"s{i}: shape={info.shape} chunks={info.chunk_shape} dtype={info.dtype} "
             f"voxel_size={info.voxel_size} units={info.units} axes={info.axes}"
         )
+
+
+@app.command()
+def work(
+    url: str = typer.Argument(..., help="the server to help, as its clients reach it"),
+    cache_dir: str = typer.Option(..., help="the server's --cache-dir: what is computed here is found there"),
+    threads: int = typer.Option(8, help="chunks computed at once"),
+    ahead: int = typer.Option(2, help="how many chunks around those asked for are computed too"),
+    device: str = typer.Option("cpu", help="where warp:// and scene:// resample, as for serve"),
+    cache_gb: float = typer.Option(2.0, help="in-process chunk cache size"),
+    source_cache_gb: float = typer.Option(0.5, help="tensorstore's cache of decoded source chunks"),
+    token: str | None = typer.Option(None, help="the server's --token, if it has one"),
+    plugin: list[str] = typer.Option([], help="a module to import first (ops or sources it registers); repeatable"),
+):
+    """Compute the chunks the server at URL is asked for, and those around them, into the
+    folder it shares: one more machine's worth of work, started and stopped at any time."""
+    import importlib
+    import logging
+
+    from chunkmirage import gpu
+    from chunkmirage.server import DatasetRegistry
+    from chunkmirage.workers import work as run
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    for module in plugin:
+        importlib.import_module(module)
+    gpu.set_device(device)
+    registry = DatasetRegistry(_cache(cache_gb, cache_dir), source_cache_bytes=int(source_cache_gb * 1024**3))
+    typer.echo(f"helping {url} through {cache_dir}")
+    try:
+        run(url, registry, threads=threads, ahead=ahead, token=token)
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

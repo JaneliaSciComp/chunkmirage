@@ -29,6 +29,8 @@ or `flip://` URL ([sources](../concepts/formats.md#sources)).
 | `--cert` / `--key`    | auto-generated                            | use your own certificate and key with `--https` |
 | `--public-url`        | `http(s)://<lan-ip>:PORT`                 | address clients use in every printed link and layer URL; defaults to this machine's network address when binding `0.0.0.0`, `localhost` when binding `127.0.0.1`; set explicitly behind a tunnel or proxy. When binding `0.0.0.0`, the server first tries to reach itself at that address (a second at most): a VPN can refuse it, and then the links use `localhost`, which works on this machine only, and a line says so |
 | `--cache-gb`          | `2.0`                                     | in-process chunk cache; `0` caches nothing |
+| `--cache-dir`         | none                                      | a folder where the chunks of cached ops are kept between runs, and shared with every server and `chunkmirage work` given the same folder, each chunk computed by one of them ([caching](../concepts/caching.md#a-folder-kept-between-runs-and-shared-between-machines)) |
+| `--cache-dir-gb`      | `0` (no bound)                            | bound on `--cache-dir`: the stages written longest ago are removed first |
 | `--compressor`        | `blosc`                                   | how zarr v2 and v3 chunks are compressed: `blosc` (zstd with byte shuffle), `zstd`, `gzip` or `none`. blosc encodes a 16 MB float32 chunk in 30 ms where gzip takes 900 ms; use `gzip` for a client without blosc (Fiji and BigDataViewer read zarr through n5-zarr, which needs the native Blosc library; their N5 frontend stays gzip). In Python: `create_app(..., frontends=cli.frontends_for("gzip"))`, or the frontends' own `compressor` |
 | `--source-cache-gb`   | `0.5`                                     | tensorstore's cache of decoded source chunks, one pool shared by every source the server reads |
 | `--viewer`            | `https://neuroglancer-demo.appspot.com`   | viewer for the printed link |
@@ -74,6 +76,27 @@ batch's progress on stderr.
 | `--keep-empty` | off | also write chunks of nothing but zeros (left out otherwise: a reader takes a missing chunk as the fill value) |
 | `--device` | `cpu` | where `warp://` and `scene://` resample, as for `serve` |
 | `--cache-gb` | `2.0` | in-process chunk cache |
+
+## `work`
+
+```bash
+chunkmirage work URL --cache-dir FOLDER [--threads 8] [--ahead 2] [--device cpu]
+```
+
+Helps the server at `URL`, started with the same `--cache-dir`: computes the chunks its
+clients ask for, and those around them, into the folder, where the server finds them
+([caching](../concepts/caching.md#more-machines-chunkmirage-work)). Run it on as many
+machines as you have, at any time; stop it with Ctrl-C.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--cache-dir` | required | the server's `--cache-dir` |
+| `--threads` | `8` | chunks computed at once |
+| `--ahead` | `2` | chunks around those asked for that are computed too, once those are done; `0`: only those asked for |
+| `--device` | `cpu` | where `warp://` and `scene://` resample, as for `serve` |
+| `--cache-gb` / `--source-cache-gb` | `2.0` / `0.5` | as for `serve` |
+| `--token` | none | the server's `--token` |
+| `--plugin` | none | a module to import first, for ops or sources it registers that are not installed as entry points; repeatable |
 
 ## `ops`
 

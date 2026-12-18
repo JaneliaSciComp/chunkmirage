@@ -55,6 +55,7 @@ from chunkmirage.ops.base import list_ops
 from chunkmirage.ops.code import PythonOp
 from chunkmirage.pipeline import Pipeline, PipelineSpec
 from chunkmirage.sources.dataset import building, coverage_report
+from chunkmirage.workers import Wanted
 
 log = logging.getLogger("chunkmirage")
 
@@ -127,6 +128,7 @@ class DatasetRegistry:
     ):
         # not ``cache or ...``: an empty cache is falsy (it has a length), and was replaced
         self.cache = cache if cache is not None else LRUCache()
+        self.wanted = Wanted()  # what clients asked for lately, for workers
         self.tiles = Tiles()  # requests open now and what was served at which digest, for viewers
         self.source_cache_bytes = source_cache_bytes
         self.resolver = resolver
@@ -306,9 +308,6 @@ def _level_info(p: Pipeline) -> list[dict]:
     ]
 
 
-_blas_limited = False
-
-
 def set_compute_threads(n: int) -> None:
     """Size the threadpool that computes chunks (default 40). numpy/scipy/tensorstore release
     the GIL, so this is the server's parallelism for chunk work; pure-Python ops serialise.
@@ -318,12 +317,7 @@ def set_compute_threads(n: int) -> None:
     product in each of them fight them (a three-field ``warp://`` read took ten times as long)."""
     import anyio
 
-    global _blas_limited
-    if not _blas_limited:
-        from threadpoolctl import threadpool_limits
-
-        threadpool_limits(1, user_api="blas")
-        _blas_limited = True
+    demand.one_blas_thread()
 
     # ``n`` compute at once (demand.Slots); threads of requests waiting on queued work (their
     # slot given up meanwhile) or for a slot must not run the pool out
@@ -471,6 +465,26 @@ def create_app(
 
     async def ops(request: Request):
         return JSONResponse(list_ops())
+
+    async def wanted(request: Request):
+        """What a worker needs to help: the datasets (spec and digest, one built on another
+        after it) and the chunks asked for lately, newest first (``chunkmirage.workers``)."""
+        if registry.cache.disk is not None:
+            registry.cache.disk.helped()  # leave the helper chunks to claim
+        names = registry.names()
+        placed: list[str] = []
+        for n in names:  # upstreams first
+            for u in [*sorted(registry.upstreams(n)), n]:
+                if u in names and u not in placed:
+                    placed.append(u)
+        datasets = []
+        for n in placed:
+            p = registry.get(n)
+            if p is not None and p.spec is not None:
+                datasets.append({"name": n, "spec": p.spec.model_dump(mode="json"), "digest": p.digest()})
+        have = {d["name"] for d in datasets}
+        chunks = [[n, lv, list(i)] for n, lv, i in registry.wanted.recent() if n in have]
+        return JSONResponse({"datasets": datasets, "chunks": chunks})
 
     async def list_datasets(request: Request):
         return JSONResponse({"datasets": registry.names()})
@@ -634,6 +648,8 @@ def create_app(
                 headers={"Cache-Control": "no-cache"},
             )
         assert isinstance(resolved, ChunkRequest)
+        if fe.name != "mesh":
+            registry.wanted.add(name, resolved.level, resolved.index)  # for workers (/api/wanted)
         # The request claims the work it needs; if its client disconnects, the claim is
         # cancelled and work nobody else wants is dropped: a turn it waits for, and queued
         # expensive work (``demand``).
@@ -692,6 +708,7 @@ def create_app(
         Route("/api/cache", cache_stats, methods=["GET"]),
         Route("/api/cache", cache_clear, methods=["DELETE"]),
         Route("/api/queue", queue_stats, methods=["GET"]),
+        Route("/api/wanted", wanted, methods=["GET"]),
         *extra_routes,
         *(plugin_routes(registry) if route_plugins else ()),
         Route("/{name}/@{digest}/{format}", serve),

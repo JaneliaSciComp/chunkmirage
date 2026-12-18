@@ -41,6 +41,10 @@ export interface PipelineSpec {
   }[];
   chunk_shape?: number[] | null;
   cache_source?: boolean;
+  /**
+   * Keep the source's chunks (stage 0) in the cache's folder too, if it has one, as the output of cached ops is: for a source that computes (warp://, stitch://), whose chunks are then made by one of the processes sharing the folder and read by the rest. Not for a stored source: its chunks are on disk already.
+   */
+  keep_source?: boolean;
   voxel_size?: number[] | null;
   units?: string[] | null;
   axes?: string[] | null;
